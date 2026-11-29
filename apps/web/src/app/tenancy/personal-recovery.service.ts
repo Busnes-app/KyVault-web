@@ -146,8 +146,14 @@ export class PersonalRecoveryService {
     }
   }
 
-  async revoke(userId: UserId): Promise<void> {
-    await this.api.send("DELETE", "/tenancy/recovery/personal", null, userId, false);
+  async revoke(userId: UserId, masterPasswordHash: string): Promise<void> {
+    await this.api.send(
+      "DELETE",
+      "/tenancy/recovery/personal",
+      { masterPasswordHash },
+      userId,
+      false,
+    );
     this.tenancy.refresh();
   }
 }

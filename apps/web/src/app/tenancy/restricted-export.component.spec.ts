@@ -130,6 +130,9 @@ describe("RestrictedExportComponent", () => {
     const doc = JSON.parse(await savedText(0));
     expect(doc.encrypted).toBe(false);
     expect(doc.items.map((i: { name: string }) => i.name)).toContain("Bank");
+    expect(component["message"]()).toBe(
+      "Unencrypted export downloaded. 1 item(s) could not be decrypted and 1 item(s) in the trash are not in the file; the encrypted export still holds them.",
+    );
     // The SDK client never gets a token, and nothing goes back to the server.
     const tokenProvider = sdkClients.createSdkClient.mock.calls[0][0];
     await expect(tokenProvider.get_access_token()).resolves.toBeUndefined();

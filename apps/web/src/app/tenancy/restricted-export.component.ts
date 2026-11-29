@@ -151,15 +151,23 @@ export class RestrictedExportComponent implements OnDestroy {
         null,
         await firstValueFrom(this.managedSettings.client$),
       );
-      const { json, failed } = await decryptRestrictedExport(opened.data, opened.userKey, client);
+      const { json, failed, trashed } = await decryptRestrictedExport(
+        opened.data,
+        opened.userKey,
+        client,
+      );
       if (this.opened() !== opened) {
         return; // Locked or signed out meanwhile.
       }
       this.save(json, ExportHelper.getFileName("", "json"));
+      const left = [
+        failed > 0 ? `${failed} item(s) could not be decrypted` : "",
+        trashed > 0 ? `${trashed} item(s) in the trash` : "",
+      ].filter(Boolean);
       this.message.set(
-        failed === 0
+        left.length === 0
           ? "Unencrypted export downloaded."
-          : `Unencrypted export downloaded. ${failed} item(s) could not be decrypted and are not in the file; the encrypted export still holds them.`,
+          : `Unencrypted export downloaded. ${left.join(" and ")} are not in the file; the encrypted export still holds them.`,
       );
     } catch {
       this.error.set("Your export could not be decrypted. Download the encrypted export instead.");

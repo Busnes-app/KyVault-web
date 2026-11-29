@@ -28,7 +28,7 @@ describe("restricted export crypto", () => {
   it("builds the stock unencrypted JSON export of personal items only", async () => {
     const userKey = unlockRestrictedExport(data, password);
     const client = newSdkClient();
-    let result: { json: string; failed: number };
+    let result: { json: string; failed: number; trashed: number };
     try {
       result = await decryptRestrictedExport(data, userKey, client);
     } finally {
@@ -36,6 +36,7 @@ describe("restricted export crypto", () => {
     }
 
     expect(result.failed).toBe(1);
+    expect(result.trashed).toBe(1);
     const doc = JSON.parse(result.json);
     expect(doc.encrypted).toBe(false);
     expect(doc.folders).toEqual([{ id: folderId, name: "Work" }]);
@@ -47,7 +48,7 @@ describe("restricted export crypto", () => {
       ["", undefined, "carol", undefined, undefined],
     ]);
     expect(doc.items.every((i: any) => i.organizationId == null && !("key" in i))).toBe(true);
-    expect(result.json).not.toMatch(/Org item|Broken/);
+    expect(result.json).not.toMatch(/Org item|Broken|Trashed|dave/);
   });
 });
 

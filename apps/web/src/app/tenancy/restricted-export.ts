@@ -69,13 +69,14 @@ export function unlockRestrictedExport(data: RestrictedExport, masterPassword: s
 /**
  * Builds the stock unencrypted individual JSON export (as IndividualVaultExportService) from the
  * restricted export, with a throwaway SDK client that holds only this user key and has no token.
- * Nothing is stored or sent. Items that fail to decrypt are left out and counted.
+ * Nothing is stored or sent. Items that fail to decrypt, and items in the trash (the stock JSON
+ * format has no trash), are left out and counted; the encrypted export holds both.
  */
 export async function decryptRestrictedExport(
   data: RestrictedExport,
   userKey: Uint8Array,
   client: PasswordManagerClient,
-): Promise<{ json: string; failed: number }> {
+): Promise<{ json: string; failed: number; trashed: number }> {
   await client.crypto().initialize_user_crypto({
     userId: data.userId as unknown as SdkUserId,
     email: data.email,
@@ -84,9 +85,10 @@ export async function decryptRestrictedExport(
     method: { decryptedKey: { decrypted_user_key: Utils.fromBufferToB64(userKey) } },
   });
 
-  const ciphers = data.ciphers
+  const personal = data.ciphers
     .map((raw) => new Cipher(new CipherData(new CipherResponse(raw))))
-    .filter((c) => c.organizationId == null && c.deletedDate == null);
+    .filter((c) => c.organizationId == null);
+  const ciphers = personal.filter((c) => c.deletedDate == null);
   const result = await client
     .vault()
     .ciphers()
@@ -120,5 +122,6 @@ export async function decryptRestrictedExport(
   return {
     json: JSON.stringify(doc, null, "  "),
     failed: ciphers.length - doc.items.length,
+    trashed: personal.length - ciphers.length,
   };
 }
