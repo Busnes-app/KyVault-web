@@ -16,6 +16,9 @@ import { UserId } from "@bitwarden/common/types/guid";
 
 /** The one route an export-only session may call (KyVault-backend `src/api/core/tenancy.rs`). */
 export const EXPORT_PATH = "/tenancy/export";
+/** And its attachment links for the caller's own items (KyVault-backend M5). */
+export const EXPORT_ATTACHMENT_PATH =
+  /\/tenancy\/export\/attachments\/[A-Za-z0-9-]+\/[A-Za-z0-9-]+$/;
 export const EXPORT_ROUTE = "restricted-export";
 
 /** A KyIdentity `export_only` session: its org is scheduled for deletion (KyVault-backend #11). */
@@ -43,8 +46,9 @@ export function exportOnlyFetchGate(): FetchMiddleware {
   return (request, next) => {
     const auth = request.headers.get("Authorization") ?? "";
     const token = auth.startsWith("Bearer ") ? auth.slice("Bearer ".length) : null;
+    const path = new URL(request.url).pathname;
     const exportRoute =
-      request.method === "GET" && new URL(request.url).pathname.endsWith(EXPORT_PATH);
+      request.method === "GET" && (path.endsWith(EXPORT_PATH) || EXPORT_ATTACHMENT_PATH.test(path));
     if (!isExportOnlyToken(token) || exportRoute) {
       return next(request);
     }

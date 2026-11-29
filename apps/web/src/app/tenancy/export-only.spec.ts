@@ -75,7 +75,8 @@ function apiWithServer(token: string, gate: boolean) {
   jest.spyOn(api, "nativeFetch").mockImplementation(async (request) => {
     const path = `${request.method} ${new URL(request.url).pathname}`;
     network.push(path);
-    const ok = path === "GET /api/tenancy/export";
+    const ok =
+      path === "GET /api/tenancy/export" || path === "GET /api/tenancy/export/attachments/c1/a1";
     return {
       ok,
       status: ok ? 200 : 403,
@@ -102,8 +103,25 @@ describe("exportOnlyFetchGate", () => {
     await expect(api.send("GET", "/tenancy/export", null, userId, true)).resolves.toEqual({
       object: "kyvaultRestrictedExport",
     });
+    // Its attachment links too, and nothing that only looks like one.
+    await expect(
+      api.send("GET", "/tenancy/export/attachments/c1/a1", null, userId, true),
+    ).resolves.toBeDefined();
+    for (const path of [
+      "/tenancy/export/attachments/c1/a1/x",
+      "/tenancy/export/attachments/c1",
+      "/ciphers/c1/attachment/a1",
+    ]) {
+      await expect(api.send("GET", path, null, userId, true)).rejects.toBeDefined();
+    }
+    await expect(
+      api.send("DELETE", "/tenancy/export/attachments/c1/a1", null, userId, true),
+    ).rejects.toBeDefined();
 
-    expect(network).toEqual(["GET /api/tenancy/export"]);
+    expect(network).toEqual([
+      "GET /api/tenancy/export",
+      "GET /api/tenancy/export/attachments/c1/a1",
+    ]);
     expect(logout).not.toHaveBeenCalled();
   });
 

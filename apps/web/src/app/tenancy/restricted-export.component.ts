@@ -33,6 +33,8 @@ import { EXPORT_PATH } from "./export-only";
 import {
   RestrictedExport,
   decryptRestrictedExport,
+  encryptedExportZip,
+  exportAttachments,
   parseRestrictedExport,
   unlockRestrictedExport,
 } from "./restricted-export";
@@ -118,13 +120,68 @@ export class RestrictedExportComponent implements OnDestroy {
     }
   }
 
-  protected downloadEncrypted(): void {
+  protected async downloadEncrypted(): Promise<void> {
     const opened = this.opened();
-    if (opened) {
+    const account = this.account();
+    if (this.busy() || !opened || !account) {
+      return;
+    }
+    const attachments = exportAttachments(opened.data);
+    if (attachments.length === 0) {
       // The server's response, unchanged: only your master password can open it.
       this.save(JSON.stringify(opened.data), `kyvault_restricted_export_${this.today()}.json`);
       this.message.set("Encrypted export downloaded.");
+      return;
     }
+    this.busy.set(true);
+    this.error.set("");
+    this.message.set("");
+    try {
+      const bodies = new Map<string, Uint8Array>();
+      for (const [cipherId, id] of attachments) {
+        try {
+          bodies.set(`${cipherId}/${id}`, await this.attachmentBody(account.id, cipherId, id));
+        } catch {
+          // Counted below; the rest of the export still downloads.
+        }
+      }
+      if (this.opened() !== opened) {
+        return; // Locked or signed out meanwhile.
+      }
+      this.downloads.download({
+        fileName: `kyvault_restricted_export_${this.today()}.zip`,
+        blobData: await encryptedExportZip(opened.data, bodies),
+        downloadMethod: "save",
+      });
+      const failed = attachments.length - bodies.size;
+      this.message.set(
+        failed === 0
+          ? "Encrypted export downloaded, with its attachments."
+          : `Encrypted export downloaded. ${failed} attachment(s) could not be downloaded: download it again before the organisation is deleted.`,
+      );
+    } finally {
+      this.busy.set(false);
+    }
+  }
+
+  /** A fresh one-minute link from the server, then the stored (encrypted) body from the bucket. */
+  private async attachmentBody(userId: UserId, cipherId: string, id: string): Promise<Uint8Array> {
+    const link = await this.api.send(
+      "GET",
+      `${EXPORT_PATH}/attachments/${cipherId}/${id}`,
+      null,
+      userId,
+      true,
+    );
+    const url = (link as { url?: unknown } | null)?.url;
+    if (typeof url !== "string") {
+      throw new Error("No attachment link");
+    }
+    const response = await fetch(url, { cache: "no-store" });
+    if (response.status !== 200) {
+      throw new Error("Attachment download failed");
+    }
+    return new Uint8Array(await response.arrayBuffer());
   }
 
   protected async downloadDecrypted(): Promise<void> {
@@ -160,9 +217,11 @@ export class RestrictedExportComponent implements OnDestroy {
         return; // Locked or signed out meanwhile.
       }
       this.save(json, ExportHelper.getFileName("", "json"));
+      const attachments = exportAttachments(opened.data).length;
       const left = [
         failed > 0 ? `${failed} item(s) could not be decrypted` : "",
         trashed > 0 ? `${trashed} item(s) in the trash` : "",
+        attachments > 0 ? `${attachments} attachment(s)` : "",
       ].filter(Boolean);
       this.message.set(
         left.length === 0
