@@ -68,4 +68,13 @@ describe("KitResetComponent", () => {
     expect(logout.logout).not.toHaveBeenCalled();
     expect(fixture.nativeElement.textContent).toContain("was not reset");
   });
+
+  it("tells the user to sign in again when sign-out fails after a reset", async () => {
+    logout.logout.mockRejectedValue(new Error("storage"));
+    await submit("kit-secret", "a long new master password", "a long new master password");
+    const text = fixture.nativeElement.textContent;
+    expect(text).toContain("Your master password was reset");
+    expect(text).not.toContain("was not reset");
+    expect(text).toContain("sign in again with your new master password");
+  });
 });

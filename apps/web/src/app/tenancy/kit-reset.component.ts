@@ -77,17 +77,22 @@ export class KitResetComponent {
     this.busy.set(true);
     try {
       await this.recovery.resetMasterPassword(secret, password, account.id);
-      this.form.reset();
-      this.done.set(true);
-      // The cached account key is wrapped with the old password: sign in again to fetch the new one.
-      await this.logout.logout(account.id, "userInitiated");
-      await this.router.navigate(["/"]);
     } catch {
       this.error.set(
         "Your master password was not reset. Check your recovery secret and that this account has a current recovery kit.",
       );
+      return;
     } finally {
       this.busy.set(false);
+    }
+    this.form.reset();
+    this.done.set(true);
+    try {
+      // The cached account key is wrapped with the old password: sign in again to fetch the new one.
+      await this.logout.logout(account.id, "userInitiated");
+      await this.router.navigate(["/"]);
+    } catch {
+      this.error.set("Sign out and sign in again with your new master password.");
     }
   }
 }
