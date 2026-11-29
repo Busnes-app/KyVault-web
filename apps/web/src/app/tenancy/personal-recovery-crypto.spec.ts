@@ -1,6 +1,10 @@
 import { webcrypto } from "node:crypto";
 
-import { createPersonalRecovery, openPersonalRecovery } from "./personal-recovery-crypto";
+import {
+  createPersonalRecovery,
+  deriveRecoveryAuth,
+  openPersonalRecovery,
+} from "./personal-recovery-crypto";
 
 describe("Personal Recovery Kit WebCrypto envelope", () => {
   const context = { userId: "user-123", tenantId: "org-123" };
@@ -37,9 +41,35 @@ describe("Personal Recovery Kit WebCrypto envelope", () => {
     expect(wire).not.toContain(secret);
     expect(wire).not.toContain(secret.replace(/-/g, ""));
     expect(wire).not.toContain(rawBase64);
-    expect(Object.keys(payload).sort()).toEqual(["kdfParams", "version", "wrappedUserKey"]);
+    expect(Object.keys(payload).sort()).toEqual([
+      "kdfParams",
+      "recoveryAuth",
+      "version",
+      "wrappedUserKey",
+    ]);
     expect(payload.wrappedUserKey.length).toBeLessThanOrEqual(65536);
     expect(JSON.stringify(payload.kdfParams).length).toBeLessThanOrEqual(4096);
+  });
+
+  it("derives the reset proof the backend expects, apart from the wrapping key", async () => {
+    // Vector from KyVault-backend worker/e2e (kitAuth over testdata/recovery-kit-web-v1.json).
+    const secret = Uint8Array.from(
+      "480da00580b958af428a4206c5228cd092b235dc232d159fb9d1895cc9962663".match(/../g)!,
+      (hex) => parseInt(hex, 16),
+    );
+    const salt = Uint8Array.from(atob("TIUBBqpMHsVm17PxEbEysKylisfER5iyGONCIvf4+fo="), (c) =>
+      c.charCodeAt(0),
+    );
+    expect(await deriveRecoveryAuth(secret, salt)).toBe(
+      "NDI8xMn9zgODPPBMeiSPK8soKFi8SNM+EbtlDgCLB2s=",
+    );
+
+    const user = crypto.getRandomValues(new Uint8Array(64));
+    const { secret: kitSecret, payload } = await createPersonalRecovery(user, context);
+    const opened = await openPersonalRecovery(payload, kitSecret, context);
+    expect(opened.recoveryAuth).toBe(payload.recoveryAuth);
+    expect(atob(payload.recoveryAuth)).toHaveLength(32);
+    opened.userKey.fill(0);
   });
 
   it("rejects tampered ciphertext, wrong secrets, swapped fields and another tenant", async () => {

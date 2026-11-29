@@ -103,6 +103,11 @@ import {
   exportOnlyRedirectGuard,
   exportOnlySessionGuard,
 } from "./tenancy/export-only";
+import {
+  KIT_RESET_ROUTE,
+  KitResetComponent,
+  KitResetLinkComponent,
+} from "./tenancy/kit-reset.component";
 import { RestrictedExportComponent } from "./tenancy/restricted-export.component";
 import { tenancyFeatureGuard } from "./tenancy/tenancy.guard";
 import { CredentialGeneratorComponent } from "./tools/credential-generator/credential-generator.component";
@@ -456,12 +461,27 @@ const routes: Routes = [
         } satisfies AnonLayoutWrapperData,
       },
       {
+        path: KIT_RESET_ROUTE,
+        canActivate: [exportOnlyRedirectGuard, lockGuard()],
+        component: KitResetComponent,
+        data: {
+          pageTitle: "Reset your master password",
+          pageIcon: LockIcon,
+          showReadonlyHostname: true,
+        } satisfies AnonLayoutWrapperData,
+      },
+      {
         path: "lock",
         canActivate: [exportOnlyRedirectGuard, lockGuard()],
         children: [
           {
             path: "",
             component: LockComponent,
+          },
+          {
+            path: "",
+            component: KitResetLinkComponent,
+            outlet: "secondary",
           },
         ],
         data: {

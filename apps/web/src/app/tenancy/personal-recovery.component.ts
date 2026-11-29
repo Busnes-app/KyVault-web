@@ -12,6 +12,8 @@ import { distinctUntilChanged, map, of, switchMap } from "rxjs";
 
 import { UserVerificationDialogComponent } from "@bitwarden/auth/angular";
 import { AccountService } from "@bitwarden/common/auth/abstractions/account.service";
+import { UserVerificationService } from "@bitwarden/common/auth/abstractions/user-verification/user-verification.service.abstraction";
+import { VerificationWithSecret } from "@bitwarden/common/auth/types/verification";
 import { FileDownloadService } from "@bitwarden/common/platform/abstractions/file-download/file-download.service";
 import { PlatformUtilsService } from "@bitwarden/common/platform/abstractions/platform-utils.service";
 import { UserId } from "@bitwarden/common/types/guid";
@@ -50,10 +52,13 @@ export class PersonalRecoveryComponent implements OnDestroy {
   private readonly accounts = inject(AccountService);
   private readonly keys = inject(KeyService);
   private readonly dialogs = inject(DialogService);
+  private readonly userVerification = inject(UserVerificationService);
   private readonly destroyRef = inject(DestroyRef);
-  protected readonly pending = signal<{ secret: string; payload: PersonalRecoveryPayload } | null>(
-    null,
-  );
+  protected readonly pending = signal<{
+    secret: string;
+    payload: PersonalRecoveryPayload;
+    masterPasswordHash: string;
+  } | null>(null);
   protected readonly busy = signal(false);
   protected readonly message = signal("");
   protected readonly error = signal("");
@@ -130,13 +135,25 @@ export class PersonalRecoveryComponent implements OnDestroy {
   protected prepare(): Promise<void> {
     return this.run(async (context, generation) => {
       // Fresh verification for every kit: it exports decryption material, like vault export.
-      const { verificationSuccess } = await UserVerificationDialogComponent.open(this.dialogs, {});
-      if (!verificationSuccess || generation !== this.generation()) {
+      // The server also needs the master password hash, since the kit can reset the password.
+      let masterPasswordHash: string | undefined;
+      const { verificationSuccess } = await UserVerificationDialogComponent.open(this.dialogs, {
+        verificationType: {
+          type: "custom",
+          verificationFn: async (secret: VerificationWithSecret) => {
+            await this.userVerification.verifyUser(secret);
+            masterPasswordHash = (await this.userVerification.buildRequest(secret))
+              .masterPasswordHash;
+            return true;
+          },
+        },
+      });
+      if (!verificationSuccess || !masterPasswordHash || generation !== this.generation()) {
         return;
       }
       const prepared = await this.recovery.prepare(context);
       if (generation === this.generation()) {
-        this.pending.set(prepared);
+        this.pending.set({ ...prepared, masterPasswordHash });
         this.savedOffline.reset();
       }
     }, "Could not prepare a recovery kit. Unlock your vault and try again.");
@@ -148,7 +165,7 @@ export class PersonalRecoveryComponent implements OnDestroy {
       return Promise.resolve();
     }
     return this.run(async (context, generation) => {
-      await this.recovery.save(pending.payload, context.userId);
+      await this.recovery.save(pending.payload, context.userId, pending.masterPasswordHash);
       if (generation === this.generation()) {
         this.clearSecrets();
         this.message.set("Recovery kit activated. Any previous kit has been replaced.");
