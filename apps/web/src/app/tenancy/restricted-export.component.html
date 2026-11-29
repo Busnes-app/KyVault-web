@@ -33,8 +33,8 @@
   } @else {
     <h3 bitTypography="h4">Encrypted export</h3>
     <p bitTypography="body1">
-      Your items exactly as the server holds them, still encrypted with your account key. Keep this
-      copy as your backup.
+      Your items exactly as the server holds them, including those in the trash, still encrypted
+      with your account key. Keep this copy as your backup.
     </p>
     <button
       bitButton
@@ -49,7 +49,8 @@
     <h3 bitTypography="h4" class="tw-mt-6">Unencrypted export</h3>
     <p bitTypography="body1">
       A standard JSON vault export that another password manager can import. Your browser decrypts
-      it; nothing is sent to the server.
+      it; nothing is sent to the server. Items in the trash are left out of this file; the encrypted
+      export holds them.
     </p>
     <p bitTypography="body1" class="tw-text-danger">
       This export contains your vault data in an unencrypted format. You should not store or send

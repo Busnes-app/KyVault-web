@@ -132,23 +132,28 @@ export class PersonalRecoveryComponent implements OnDestroy {
     }
   }
 
+  /** Asks for the master password; the server needs its hash to save or revoke a kit. */
+  private async confirmMasterPassword(): Promise<string | undefined> {
+    let masterPasswordHash: string | undefined;
+    const { verificationSuccess } = await UserVerificationDialogComponent.open(this.dialogs, {
+      verificationType: {
+        type: "custom",
+        verificationFn: async (secret: VerificationWithSecret) => {
+          await this.userVerification.verifyUser(secret);
+          masterPasswordHash = (await this.userVerification.buildRequest(secret))
+            .masterPasswordHash;
+          return true;
+        },
+      },
+    });
+    return verificationSuccess ? masterPasswordHash : undefined;
+  }
+
   protected prepare(): Promise<void> {
     return this.run(async (context, generation) => {
       // Fresh verification for every kit: it exports decryption material, like vault export.
-      // The server also needs the master password hash, since the kit can reset the password.
-      let masterPasswordHash: string | undefined;
-      const { verificationSuccess } = await UserVerificationDialogComponent.open(this.dialogs, {
-        verificationType: {
-          type: "custom",
-          verificationFn: async (secret: VerificationWithSecret) => {
-            await this.userVerification.verifyUser(secret);
-            masterPasswordHash = (await this.userVerification.buildRequest(secret))
-              .masterPasswordHash;
-            return true;
-          },
-        },
-      });
-      if (!verificationSuccess || !masterPasswordHash || generation !== this.generation()) {
+      const masterPasswordHash = await this.confirmMasterPassword();
+      if (!masterPasswordHash || generation !== this.generation()) {
         return;
       }
       const prepared = await this.recovery.prepare(context);
@@ -193,7 +198,11 @@ export class PersonalRecoveryComponent implements OnDestroy {
       return Promise.resolve();
     }
     return this.run(async (context, generation) => {
-      await this.recovery.revoke(context.userId);
+      const masterPasswordHash = await this.confirmMasterPassword();
+      if (!masterPasswordHash || generation !== this.generation()) {
+        return;
+      }
+      await this.recovery.revoke(context.userId, masterPasswordHash);
       if (generation === this.generation()) {
         this.clearSecrets();
         this.message.set("Personal Recovery Kit revoked.");

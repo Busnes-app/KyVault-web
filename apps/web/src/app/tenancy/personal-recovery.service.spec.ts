@@ -82,11 +82,11 @@ describe("PersonalRecoveryService", () => {
       recoveryUserId,
       true,
     );
-    await service.revoke(recoveryUserId);
+    await service.revoke(recoveryUserId, "mp-hash");
     expect(api.send).toHaveBeenLastCalledWith(
       "DELETE",
       "/tenancy/recovery/personal",
-      null,
+      { masterPasswordHash: "mp-hash" },
       recoveryUserId,
       false,
     );
@@ -106,7 +106,7 @@ describe("PersonalRecoveryService", () => {
     keys.userKey$.mockReturnValue(of(null));
     await expect(service.prepare(context)).rejects.toThrow("Unlock");
     api.send.mockRejectedValue({ statusCode: 403 });
-    await expect(service.revoke(recoveryUserId)).rejects.toEqual({ statusCode: 403 });
+    await expect(service.revoke(recoveryUserId, "mp-hash")).rejects.toEqual({ statusCode: 403 });
     expect(refresh).not.toHaveBeenCalled();
   });
 

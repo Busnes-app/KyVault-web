@@ -216,12 +216,23 @@ describe("PersonalRecoveryComponent", () => {
     expect(component["error"]()).toContain("does not match");
   });
 
+  it.each([
+    { userAction: "cancel" as const, verificationSuccess: false },
+    { userAction: "confirm" as const, verificationSuccess: false },
+  ])("never revokes without the master password (%o)", async (result) => {
+    verifyUser.mockResolvedValue(result);
+    component["confirmRevoke"].setValue(true);
+    await component["revoke"]();
+    expect(verifyUser).toHaveBeenCalledWith(dialogs, expect.anything());
+    expect(recovery.revoke).not.toHaveBeenCalled();
+  });
+
   it("requires explicit confirmation to revoke", async () => {
     await component["revoke"]();
     expect(recovery.revoke).not.toHaveBeenCalled();
     component["confirmRevoke"].setValue(true);
     await component["revoke"]();
-    expect(recovery.revoke).toHaveBeenCalledWith(recoveryUserId);
+    expect(recovery.revoke).toHaveBeenCalledWith(recoveryUserId, "mp-hash");
     expect(component["confirmRevoke"].value).toBe(false);
   });
 
