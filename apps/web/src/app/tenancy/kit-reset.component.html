@@ -1,0 +1,48 @@
+<section aria-labelledby="kit-reset-title" class="tw-text-left">
+  <h2 bitTypography="h3" id="kit-reset-title">Reset your master password</h2>
+  <p bitTypography="body1">
+    Signed in as {{ account()?.email }}. Enter the recovery secret from your Personal Recovery Kit
+    and choose a new master password. Your browser opens the kit and rewraps your vault key; the
+    server never sees the secret, your vault key or the new password.
+  </p>
+  <form [formGroup]="form" (ngSubmit)="reset()">
+    <bit-form-field>
+      <bit-label>Recovery secret</bit-label>
+      <input bitInput type="password" autocomplete="off" formControlName="secret" required />
+    </bit-form-field>
+    <bit-form-field>
+      <bit-label>New master password</bit-label>
+      <input
+        bitInput
+        type="password"
+        autocomplete="new-password"
+        formControlName="password"
+        required
+      />
+    </bit-form-field>
+    <bit-form-field>
+      <bit-label>Confirm new master password</bit-label>
+      <input
+        bitInput
+        type="password"
+        autocomplete="new-password"
+        formControlName="confirm"
+        required
+      />
+    </bit-form-field>
+    @if (error()) {
+      <p bitTypography="body1" class="tw-text-danger" role="alert">{{ error() }}</p>
+    }
+    @if (done()) {
+      <p bitTypography="body1" role="status">
+        Your master password was reset. Sign in again and unlock with the new password.
+      </p>
+    }
+    <div class="tw-flex tw-flex-wrap tw-gap-3">
+      <button bitButton type="submit" buttonType="primary" [disabled]="busy()">
+        Reset master password
+      </button>
+      <a bitButton buttonType="secondary" routerLink="/lock">Back</a>
+    </div>
+  </form>
+</section>

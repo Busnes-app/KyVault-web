@@ -1,14 +1,17 @@
-import { webcrypto } from "node:crypto";
+import { pbkdf2Sync, webcrypto } from "node:crypto";
 
 import { TestBed } from "@angular/core/testing";
 import { mock } from "jest-mock-extended";
 import { of } from "rxjs";
 
 import { ApiService } from "@bitwarden/common/abstractions/api.service";
+import { AccountService } from "@bitwarden/common/auth/abstractions/account.service";
 import { makeSymmetricCryptoKey } from "@bitwarden/common/spec";
 import { UserKey, UserPrivateKey } from "@bitwarden/common/types/key";
-import { KeyService } from "@bitwarden/key-management";
+import { KdfConfigService, KeyService } from "@bitwarden/key-management";
+import { PureCrypto } from "@bitwarden/sdk-internal";
 
+import { createPersonalRecovery } from "./personal-recovery-crypto";
 import { PersonalRecoveryService } from "./personal-recovery.service";
 import { TenancyService } from "./tenancy.service";
 import { recoveryUserId } from "./tenancy.spec-util";
@@ -16,6 +19,12 @@ import { recoveryUserId } from "./tenancy.spec-util";
 describe("PersonalRecoveryService", () => {
   const api = mock<ApiService>();
   const keys = mock<KeyService>();
+  const kdfConfigs = mock<KdfConfigService>();
+  const email = "Member@Example.test";
+  const sdkKdf = { pBKDF2: { iterations: 600000 } };
+  // The KdfConfig the client stored at sign-in; only its SDK form is used.
+  const storedKdf = () =>
+    of({ toSdkConfig: () => sdkKdf }) as ReturnType<KdfConfigService["getKdfConfig$"]>;
   const refresh = jest.fn();
   const context = { userId: recoveryUserId, tenantId: "org-123" };
   const originalCrypto = globalThis.crypto;
@@ -38,6 +47,8 @@ describe("PersonalRecoveryService", () => {
         { provide: ApiService, useValue: api },
         { provide: KeyService, useValue: keys },
         { provide: TenancyService, useValue: { refresh } },
+        { provide: AccountService, useValue: { accounts$: of({ [recoveryUserId]: { email } }) } },
+        { provide: KdfConfigService, useValue: kdfConfigs },
       ],
     });
     service = TestBed.inject(PersonalRecoveryService);
@@ -97,5 +108,57 @@ describe("PersonalRecoveryService", () => {
     api.send.mockRejectedValue({ statusCode: 403 });
     await expect(service.revoke(recoveryUserId)).rejects.toEqual({ statusCode: 403 });
     expect(refresh).not.toHaveBeenCalled();
+  });
+
+  it("resets the master password with the kit, sending only the proof, hash and rewrapped key", async () => {
+    kdfConfigs.getKdfConfig$.mockReturnValue(storedKdf());
+    const userKey = PureCrypto.make_user_key_aes256_cbc_hmac();
+    const kit = await createPersonalRecovery(userKey.slice(), context);
+    api.send.mockImplementation(async (method: string, path: string) => {
+      if (path === "/tenancy/status") {
+        return { tenantId: context.tenantId };
+      }
+      return method === "GET" ? kit.payload : null;
+    });
+    const newPassword = "a brand new master password";
+    await service.resetMasterPassword(kit.secret, newPassword, recoveryUserId);
+
+    const post = api.send.mock.calls.find(([method]) => method === "POST")!;
+    expect(post.slice(0, 2)).toEqual(["POST", "/tenancy/recovery/personal/reset"]);
+    const body = post[2] as { recoveryAuth: string; newMasterPasswordHash: string; key: string };
+    expect(Object.keys(body).sort()).toEqual(["key", "newMasterPasswordHash", "recoveryAuth"]);
+    expect(body.recoveryAuth).toBe(kit.payload.recoveryAuth);
+    const salt = email.toLowerCase();
+    expect(
+      PureCrypto.decrypt_user_key_with_master_password(body.key, newPassword, salt, sdkKdf),
+    ).toEqual(userKey);
+    const masterKey = PureCrypto.derive_kdf_material(
+      new TextEncoder().encode(newPassword),
+      new TextEncoder().encode(salt),
+      sdkKdf,
+    );
+    expect(body.newMasterPasswordHash).toBe(
+      pbkdf2Sync(masterKey, newPassword, 1, 32, "sha256").toString("base64"),
+    );
+    const wire = JSON.stringify(api.send.mock.calls);
+    expect(wire).not.toContain(kit.secret);
+    expect(wire).not.toContain(newPassword);
+    expect(wire).not.toContain(btoa(String.fromCharCode(...userKey)));
+  });
+
+  it("sends nothing when the recovery secret is wrong", async () => {
+    kdfConfigs.getKdfConfig$.mockReturnValue(storedKdf());
+    const kit = await createPersonalRecovery(PureCrypto.make_user_key_aes256_cbc_hmac(), context);
+    api.send.mockImplementation(async (_method: string, path: string) =>
+      path === "/tenancy/status" ? { tenantId: context.tenantId } : kit.payload,
+    );
+    await expect(
+      service.resetMasterPassword(
+        "00000000-".repeat(7) + "00000000",
+        "a new password",
+        recoveryUserId,
+      ),
+    ).rejects.toThrow();
+    expect(api.send.mock.calls.some(([method]) => method === "POST")).toBe(false);
   });
 });

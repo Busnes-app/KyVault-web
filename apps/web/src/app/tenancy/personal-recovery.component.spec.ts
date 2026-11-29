@@ -46,6 +46,7 @@ describe("PersonalRecoveryComponent", () => {
       cipher: "AES-256-GCM",
     },
     wrappedUserKey: "ciphertext",
+    recoveryAuth: "proof",
   };
   let fixture: ComponentFixture<PersonalRecoveryComponent>;
   let component: PersonalRecoveryComponent;

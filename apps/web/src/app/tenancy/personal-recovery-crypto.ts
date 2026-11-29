@@ -1,4 +1,8 @@
-/** Versioned client-only envelope. No recovery secret or unwrapped key belongs in this payload. */
+/**
+ * Versioned client-only envelope. No recovery secret or unwrapped key belongs in this payload.
+ * `recoveryAuth` is a separate HKDF output of the secret: the server stores only its hash and
+ * accepts it as proof of holding the kit when resetting a forgotten master password.
+ */
 export type PersonalRecoveryPayload = {
   version: 1;
   kdfParams: {
@@ -10,11 +14,13 @@ export type PersonalRecoveryPayload = {
   };
   wrappedUserKey: string;
   wrappedPrivateKey?: string;
+  recoveryAuth: string;
 };
 
 export type RecoveryContext = { userId: string; tenantId: string };
 
 const INFO = "KyVault personal recovery v1";
+const AUTH_INFO = "KyVault personal recovery auth v1";
 const encoder = new TextEncoder();
 
 function encode(bytes: Uint8Array): string {
@@ -43,6 +49,20 @@ async function deriveKey(
     false,
     ["encrypt", "decrypt"],
   );
+}
+
+/** The kit's proof for `POST /tenancy/recovery/personal/reset` (KyVault-backend MULTI_TENANCY.md). */
+export async function deriveRecoveryAuth(
+  secret: Uint8Array<ArrayBuffer>,
+  salt: Uint8Array<ArrayBuffer>,
+): Promise<string> {
+  const material = await crypto.subtle.importKey("raw", secret, "HKDF", false, ["deriveBits"]);
+  const bits = await crypto.subtle.deriveBits(
+    { name: "HKDF", hash: "SHA-256", salt, info: encoder.encode(AUTH_INFO) },
+    material,
+    256,
+  );
+  return encode(new Uint8Array(bits));
 }
 
 function aad(context: RecoveryContext, field: string): Uint8Array<ArrayBuffer> {
@@ -124,6 +144,7 @@ export async function createPersonalRecovery(
       ...(privateKey
         ? { wrappedPrivateKey: await wrap(key, privateKey, context, "privateKey") }
         : {}),
+      recoveryAuth: await deriveRecoveryAuth(secret, salt),
     };
     return {
       secret: Array.from(secret, (byte) => byte.toString(16).padStart(2, "0"))
@@ -144,7 +165,11 @@ export async function openPersonalRecovery(
   value: unknown,
   recoverySecret: string,
   context: RecoveryContext,
-): Promise<{ userKey: Uint8Array<ArrayBuffer>; privateKey?: Uint8Array<ArrayBuffer> }> {
+): Promise<{
+  userKey: Uint8Array<ArrayBuffer>;
+  privateKey?: Uint8Array<ArrayBuffer>;
+  recoveryAuth: string;
+}> {
   if (
     typeof value !== "object" ||
     value === null ||
@@ -187,6 +212,7 @@ export async function openPersonalRecovery(
     }
     const key = await deriveKey(secret, salt);
     userKey = await unwrap(key, value.wrappedUserKey, context, "userKey");
+    const recoveryAuth = await deriveRecoveryAuth(secret, salt);
     if (
       "wrappedPrivateKey" in value &&
       value.wrappedPrivateKey !== null &&
@@ -198,9 +224,10 @@ export async function openPersonalRecovery(
       return {
         userKey,
         privateKey: await unwrap(key, value.wrappedPrivateKey, context, "privateKey"),
+        recoveryAuth,
       };
     }
-    return { userKey };
+    return { userKey, recoveryAuth };
   } catch (error) {
     userKey?.fill(0);
     throw error;
