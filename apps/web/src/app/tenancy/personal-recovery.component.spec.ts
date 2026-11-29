@@ -64,7 +64,7 @@ describe("PersonalRecoveryComponent", () => {
       .spyOn(UserVerificationDialogComponent, "open")
       .mockImplementation(async (_dialogs, options) => {
         const check = options.verificationType;
-        if (check?.type === "custom") {
+        if (typeof check === "object" && check.type === "custom") {
           await check.verificationFn({ type: VerificationType.MasterPassword, secret: "mp" });
         }
         return { userAction: "confirm", verificationSuccess: true };

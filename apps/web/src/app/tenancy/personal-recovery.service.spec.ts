@@ -148,7 +148,10 @@ describe("PersonalRecoveryService", () => {
 
   it("sends nothing when the recovery secret is wrong", async () => {
     kdfConfigs.getKdfConfig$.mockReturnValue(storedKdf());
-    const kit = await createPersonalRecovery(PureCrypto.make_user_key_aes256_cbc_hmac(), context);
+    const kit = await createPersonalRecovery(
+      PureCrypto.make_user_key_aes256_cbc_hmac().slice(),
+      context,
+    );
     api.send.mockImplementation(async (_method: string, path: string) =>
       path === "/tenancy/status" ? { tenantId: context.tenantId } : kit.payload,
     );
