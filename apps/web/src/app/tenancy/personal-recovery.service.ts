@@ -39,8 +39,19 @@ export class PersonalRecoveryService {
     );
   }
 
-  async save(payload: PersonalRecoveryPayload, userId: UserId): Promise<void> {
-    await this.api.send("PUT", "/tenancy/recovery/personal", payload, userId, true);
+  /** The server requires the current master password hash to store the kit's reset proof. */
+  async save(
+    payload: PersonalRecoveryPayload,
+    userId: UserId,
+    masterPasswordHash: string,
+  ): Promise<void> {
+    await this.api.send(
+      "PUT",
+      "/tenancy/recovery/personal",
+      { ...payload, masterPasswordHash },
+      userId,
+      true,
+    );
     this.tenancy.refresh();
   }
 

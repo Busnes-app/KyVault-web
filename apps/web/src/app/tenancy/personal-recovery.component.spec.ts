@@ -6,6 +6,9 @@ import { BehaviorSubject } from "rxjs";
 
 import { UserVerificationDialogComponent } from "@bitwarden/auth/angular";
 import { AccountService } from "@bitwarden/common/auth/abstractions/account.service";
+import { UserVerificationService } from "@bitwarden/common/auth/abstractions/user-verification/user-verification.service.abstraction";
+import { VerificationType } from "@bitwarden/common/auth/enums/verification-type";
+import { SecretVerificationRequest } from "@bitwarden/common/auth/models/request/secret-verification.request";
 import { FileDownloadService } from "@bitwarden/common/platform/abstractions/file-download/file-download.service";
 import { I18nService } from "@bitwarden/common/platform/abstractions/i18n.service";
 import { PlatformUtilsService } from "@bitwarden/common/platform/abstractions/platform-utils.service";
@@ -31,6 +34,7 @@ describe("PersonalRecoveryComponent", () => {
     status: tenancyStatus,
   });
   const dialogs = mock<DialogService>();
+  const userVerification = mock<UserVerificationService>();
   const account$ = new BehaviorSubject<{ id: typeof recoveryUserId } | null>({
     id: recoveryUserId,
   });
@@ -55,9 +59,20 @@ describe("PersonalRecoveryComponent", () => {
     jest.restoreAllMocks();
     jest.resetAllMocks();
     account$.next({ id: recoveryUserId });
+    // The dialog runs the component's check with the master password the user typed.
     verifyUser = jest
       .spyOn(UserVerificationDialogComponent, "open")
-      .mockResolvedValue({ userAction: "confirm", verificationSuccess: true });
+      .mockImplementation(async (_dialogs, options) => {
+        const check = options.verificationType;
+        if (check?.type === "custom") {
+          await check.verificationFn({ type: VerificationType.MasterPassword, secret: "mp" });
+        }
+        return { userAction: "confirm", verificationSuccess: true };
+      });
+    userVerification.verifyUser.mockResolvedValue(true);
+    userVerification.buildRequest.mockResolvedValue({
+      masterPasswordHash: "mp-hash",
+    } as SecretVerificationRequest);
     state.set({ kind: "ready", userId: recoveryUserId, status: tenancyStatus });
     userKey$.next(mock<UserKey>());
     keys.userKey$.mockReturnValue(userKey$);
@@ -73,6 +88,7 @@ describe("PersonalRecoveryComponent", () => {
         { provide: KeyService, useValue: keys },
         { provide: AccountService, useValue: { activeAccount$: account$ } },
         { provide: DialogService, useValue: dialogs },
+        { provide: UserVerificationService, useValue: userVerification },
         { provide: I18nService, useValue: i18n },
       ],
     }).compileComponents();
@@ -159,7 +175,7 @@ describe("PersonalRecoveryComponent", () => {
     );
     component["savedOffline"].setValue(true);
     await component["activate"]();
-    expect(recovery.save).toHaveBeenCalledWith(payload, recoveryUserId);
+    expect(recovery.save).toHaveBeenCalledWith(payload, recoveryUserId, "mp-hash");
     expect(component["pending"]()).toBeNull();
     expect(component["message"]()).toContain("activated");
   });

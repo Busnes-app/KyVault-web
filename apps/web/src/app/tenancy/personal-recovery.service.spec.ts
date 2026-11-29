@@ -60,7 +60,7 @@ describe("PersonalRecoveryService", () => {
     const prepared = await service.prepare(context);
     expect(api.send).not.toHaveBeenCalled();
     expect(livePrivate.every((byte) => byte === 29)).toBe(true);
-    await service.save(prepared.payload, recoveryUserId);
+    await service.save(prepared.payload, recoveryUserId, "mp-hash");
     const wire = JSON.stringify(api.send.mock.calls);
     expect(wire).not.toContain(prepared.secret);
     expect(wire).not.toContain(btoa(String.fromCharCode(...livePrivate)));
@@ -68,7 +68,7 @@ describe("PersonalRecoveryService", () => {
     expect(api.send).toHaveBeenCalledWith(
       "PUT",
       "/tenancy/recovery/personal",
-      prepared.payload,
+      { ...prepared.payload, masterPasswordHash: "mp-hash" },
       recoveryUserId,
       true,
     );
