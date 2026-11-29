@@ -1,3 +1,5 @@
+import * as JSZip from "jszip";
+
 import { CipherWithIdExport, FolderWithIdExport } from "@bitwarden/common/models/export";
 import { Utils } from "@bitwarden/common/platform/misc/utils";
 import { CipherData } from "@bitwarden/common/vault/models/data/cipher.data";
@@ -42,6 +44,43 @@ export function parseRestrictedExport(value: unknown): RestrictedExport {
     throw new Error("Invalid export");
   }
   return data;
+}
+
+/** The attachments of the export's personal items, as `[cipherId, attachmentId]`. */
+export function exportAttachments(data: RestrictedExport): [string, string][] {
+  const safe = (id: unknown): id is string => typeof id === "string" && /^[A-Za-z0-9-]+$/.test(id);
+  const out: [string, string][] = [];
+  for (const raw of data.ciphers as {
+    id?: unknown;
+    organizationId?: unknown;
+    attachments?: unknown;
+  }[]) {
+    if (raw.organizationId != null || !safe(raw.id) || !Array.isArray(raw.attachments)) {
+      continue;
+    }
+    for (const a of raw.attachments as { id?: unknown }[]) {
+      if (safe(a.id)) {
+        out.push([raw.id, a.id]);
+      }
+    }
+  }
+  return out;
+}
+
+/**
+ * The encrypted export as a zip: `data.json` is the server's response unchanged, and
+ * `attachments/<cipherId>/<attachmentId>` each attachment body as stored, still encrypted.
+ */
+export function encryptedExportZip(
+  data: RestrictedExport,
+  bodies: Map<string, Uint8Array>,
+): Promise<Blob> {
+  const zip = new JSZip();
+  zip.file("data.json", JSON.stringify(data));
+  for (const [path, body] of bodies) {
+    zip.file(`attachments/${path}`, body);
+  }
+  return zip.generateAsync({ type: "blob" });
 }
 
 function sdkKdf({ kdfType, iterations, memory, parallelism }: RestrictedExport["kdf"]): Kdf {

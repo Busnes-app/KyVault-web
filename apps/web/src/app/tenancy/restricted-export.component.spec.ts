@@ -2,6 +2,7 @@ import { ComponentFixture, TestBed } from "@angular/core/testing";
 import { NoopAnimationsModule } from "@angular/platform-browser/animations";
 import { provideRouter } from "@angular/router";
 import { mock } from "jest-mock-extended";
+import * as JSZip from "jszip";
 import { BehaviorSubject, of } from "rxjs";
 
 import { LogoutService } from "@bitwarden/auth/common";
@@ -103,13 +104,93 @@ describe("RestrictedExportComponent", () => {
 
   it("downloads the encrypted export exactly as the server returned it", async () => {
     await enterPassword(password);
-    component["downloadEncrypted"]();
+    await component["downloadEncrypted"]();
 
     expect(JSON.parse(await savedText(0))).toEqual(data);
     expect(downloads.download.mock.calls[0][0].fileName).toMatch(
       /^kyvault_restricted_export_\d{4}-\d{2}-\d{2}\.json$/,
     );
     expect(api.send).toHaveBeenCalledTimes(1);
+  });
+
+  describe("with attachments", () => {
+    const withFiles = JSON.parse(JSON.stringify(data));
+    withFiles.ciphers[0].attachments = [{ id: "att1" }, { id: "att2" }];
+    // An organisation item's attachment is never fetched, nor an unsafe id.
+    withFiles.ciphers[2].attachments = [{ id: "orgatt" }];
+    withFiles.ciphers[1].attachments = [{ id: "../escape" }];
+    const bodies: Record<string, number[]> = { att1: [1, 2, 3], att2: [4, 5] };
+    let fetched: string[];
+
+    beforeEach(() => {
+      fetched = [];
+      api.send.mockImplementation(async (_method, path: string) =>
+        path === "/tenancy/export"
+          ? JSON.parse(JSON.stringify(withFiles))
+          : { url: `https://bucket.test/${path.split("/").pop()}?X-Amz-Signature=s` },
+      );
+      global.fetch = jest.fn(async (url: string) => {
+        fetched.push(url);
+        const body = bodies[new URL(url).pathname.slice(1)];
+        return {
+          status: body ? 200 : 403,
+          arrayBuffer: () => Promise.resolve(new Uint8Array(body ?? []).buffer),
+        };
+      }) as any;
+    });
+
+    it("puts each personal attachment body, still encrypted, in the encrypted zip", async () => {
+      await enterPassword(password);
+      await component["downloadEncrypted"]();
+
+      expect(api.send.mock.calls.map((c) => c[1])).toEqual([
+        "/tenancy/export",
+        "/tenancy/export/attachments/11111111-1111-4111-8111-111111111111/att1",
+        "/tenancy/export/attachments/11111111-1111-4111-8111-111111111111/att2",
+      ]);
+      expect(fetched).toHaveLength(2);
+      const saved = downloads.download.mock.calls[0][0];
+      expect(saved.fileName).toMatch(/^kyvault_restricted_export_\d{4}-\d{2}-\d{2}\.zip$/);
+      const zip = await JSZip.loadAsync(saved.blobData as Blob);
+      expect(JSON.parse(await zip.file("data.json")!.async("string"))).toEqual(withFiles);
+      for (const [id, bytes] of Object.entries(bodies)) {
+        const file = zip.file(`attachments/11111111-1111-4111-8111-111111111111/${id}`);
+        expect(Array.from(await file!.async("uint8array"))).toEqual(bytes);
+      }
+      expect(Object.keys(zip.files).sort()).toEqual([
+        "attachments/",
+        "attachments/11111111-1111-4111-8111-111111111111/",
+        "attachments/11111111-1111-4111-8111-111111111111/att1",
+        "attachments/11111111-1111-4111-8111-111111111111/att2",
+        "data.json",
+      ]);
+      expect(component["message"]()).toBe("Encrypted export downloaded, with its attachments.");
+    });
+
+    it("still downloads, and says how many attachments are missing", async () => {
+      delete bodies.att2;
+      try {
+        await enterPassword(password);
+        await component["downloadEncrypted"]();
+      } finally {
+        bodies.att2 = [4, 5];
+      }
+
+      const zip = await JSZip.loadAsync(downloads.download.mock.calls[0][0].blobData as Blob);
+      expect(zip.file("data.json")).not.toBeNull();
+      expect(zip.file(/att2/)).toEqual([]);
+      expect(component["message"]()).toContain("1 attachment(s) could not be downloaded");
+      expect(component["busy"]()).toBe(false);
+    });
+
+    it("says the unencrypted export leaves the attachments out", async () => {
+      await enterPassword(password);
+      dialogs.openSimpleDialog.mockResolvedValue(true);
+      await component["downloadDecrypted"]();
+
+      expect(component["message"]()).toContain("2 attachment(s) are not in the file");
+      expect(fetched).toEqual([]);
+    });
   });
 
   it("decrypts locally only after the plaintext warning is accepted", async () => {
@@ -166,7 +247,7 @@ describe("RestrictedExportComponent", () => {
       expect(component["opened"]()).toBeNull();
       dialogs.openSimpleDialog.mockResolvedValue(true);
       await component["downloadDecrypted"]();
-      component["downloadEncrypted"]();
+      await component["downloadEncrypted"]();
       expect(downloads.download).not.toHaveBeenCalled();
       expect(page().querySelector("input[type=password]")).not.toBeNull();
     } finally {
