@@ -55,3 +55,18 @@ jobs:
 
       - name: ${{ matrix.name }}
         run: ${{ matrix.run }}
+
+  # Plants dummy secrets in a scratch copy and fails if any reach the
+  # apps/web/Dockerfile build context through the root .dockerignore.
+  docker-context:
+    name: Docker build context
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Check out repo
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Build context excludes secrets
+        run: scripts/check-docker-context.sh apps/web/Dockerfile apps/web libs
