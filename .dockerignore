@@ -1,0 +1,20 @@
+# Context for apps/web/Dockerfile, which builds from the repo root (COPY . .).
+# A blocklist, not an allowlist: npm ci and the Angular build read across the
+# whole upstream monorepo, so an allowlist would break on upstream merges.
+# apps/web/.dockerignore is upstream's and only applies to an apps/web context.
+# scripts/check-docker-context.sh (CI) proves nothing below gets through.
+
+# Root only: the Dockerfile copies server/.git, which must stay.
+/.git
+/.claude/
+**/node_modules
+
+# Secrets, anywhere. apps/web/dev-server.shared.pem is read only by the
+# development dev server, never by the production build.
+**/.env
+**/.env.*
+**/*.pem
+**/*.key
+**/*.p12
+**/*.pfx
+**/secrets/
