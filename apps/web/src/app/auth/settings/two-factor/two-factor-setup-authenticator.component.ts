@@ -244,11 +244,11 @@ export class TwoFactorSetupAuthenticatorComponent
     new window.QRious({
       element: document.getElementById("qr"),
       value:
-        "otpauth://totp/KyVault:" +
+        "otpauth://totp/Zentri.me%20Vault:" +
         Utils.encodeRFC3986URIComponent(email) +
         "?secret=" +
         encodeURIComponent(this.key) +
-        "&issuer=KyVault",
+        "&issuer=Zentri.me%20Vault",
       size: 160,
     });
   }

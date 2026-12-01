@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, ElementRef, input, viewChild } from "@angular/core";
 
-const KYVAULT_LICENSE_NOTICE = `KyVault — Busnes.app Password Manager Web Client
-================================================
+const KYVAULT_LICENSE_NOTICE = `Zentri.me Vault — Busnes.app Password Manager Web Client
+========================================================
 
 License
 -------
@@ -14,7 +14,7 @@ distribution and available through the Busnes.app KyVault source repository.
 
 Trademark & Non-Affiliation Notice
 ----------------------------------
-KyVault and Busnes.app are independent projects and are not associated
+Zentri.me Vault and Busnes.app are independent projects and are not associated
 with, sponsored by, endorsed by, or affiliated with Bitwarden Inc.,
 the Bitwarden® project, or the Vaultwarden project.
 
@@ -53,7 +53,7 @@ Typography & Third-Party Notices
       <div class="ky-about-head">
         <div>
           <h2 class="ky-about-name">
-            <span>KyVault</span>
+            <span>Zentri.me Vault</span>
             @if (version()) {
               <span class="ky-about-version">{{ version() }}</span>
             }
