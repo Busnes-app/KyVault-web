@@ -149,7 +149,7 @@ describe("WebVaultPromptService", () => {
   });
 
   describe("welcome dialog", () => {
-    it("shows the KyVault welcome dialog", async () => {
+    it("shows the Krotri Vault welcome dialog", async () => {
       await service.conditionallyPromptUser();
 
       expect(conditionallyShowWelcomeDialog).toHaveBeenCalled();
