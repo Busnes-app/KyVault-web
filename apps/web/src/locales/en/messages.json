@@ -21,7 +21,7 @@
     "message": "All critical apps"
   },
   "appLogoLabel": {
-    "message": "Zentri.me Vault logo"
+    "message": "Krotri Vault logo"
   },
   "criticalApplications": {
     "message": "Critical applications"
@@ -2326,7 +2326,7 @@
     "message": "Create account"
   },
   "newToBitwarden": {
-    "message": "New to Zentri.me Vault?"
+    "message": "New to Krotri Vault?"
   },
   "setAStrongPassword": {
     "message": "Set a strong password"
@@ -2344,7 +2344,7 @@
     "message": "Log in"
   },
   "loginPageEmailEntryScreenTitle": {
-    "message": "Log in to Zentri.me Vault"
+    "message": "Log in to Krotri Vault"
   },
   "enterTheCodeSentToYourEmail": {
     "message": "Enter the code sent to your email"
@@ -2919,7 +2919,7 @@
     "message": "This export encrypts your data using your account's encryption key. If you ever rotate your account's encryption key you should export again since you will not be able to decrypt this export file."
   },
   "encExportAccountWarningDesc": {
-    "message": "Account encryption keys are unique to each Zentri.me Vault user account, so you can't import an encrypted export into a different account."
+    "message": "Account encryption keys are unique to each Krotri Vault user account, so you can't import an encrypted export into a different account."
   },
   "exportNoun": {
     "message": "Export",
@@ -3008,10 +3008,10 @@
     "message": "This KeePass database is too large to import."
   },
   "accountRestrictedOptionDescription": {
-    "message": "Use your account encryption key, derived from your account's username and Master Password, to encrypt the export and restrict import to only the current Zentri.me Vault account."
+    "message": "Use your account encryption key, derived from your account's username and Master Password, to encrypt the export and restrict import to only the current Krotri Vault account."
   },
   "passwordProtectedOptionDescription": {
-    "message": "Set a file password to encrypt the export and import it to any Zentri.me Vault account using the password for decryption."
+    "message": "Set a file password to encrypt the export and import it to any Krotri Vault account using the password for decryption."
   },
   "exportTypeHeading": {
     "message": "Export type"
@@ -3261,10 +3261,10 @@
     "message": "Turn on new device login protection"
   },
   "turnOffNewDeviceLoginProtectionModalDesc": {
-    "message": "Proceed below to turn off the verification emails Zentri.me Vault sends when you log in from a new device."
+    "message": "Proceed below to turn off the verification emails Krotri Vault sends when you log in from a new device."
   },
   "turnOnNewDeviceLoginProtectionModalDesc": {
-    "message": "Proceed below to have Zentri.me Vault send you verification emails when you log in from a new device."
+    "message": "Proceed below to have Krotri Vault send you verification emails when you log in from a new device."
   },
   "turnOffNewDeviceLoginProtectionWarning": {
     "message": "With new device login protection turned off, anyone with your master password can access your account from any device. To protect your account without verification emails, set up two-step login."
@@ -3707,7 +3707,7 @@
     "message": "Secure by design"
   },
   "importDataSecureByDesignBody": {
-    "message": "End-to-end encrypted handoff. Zentri.me Vault never sees your $VENDOR$ login details.",
+    "message": "End-to-end encrypted handoff. Krotri Vault never sees your $VENDOR$ login details.",
     "placeholders": {
       "vendor": {
         "content": "$1",
@@ -3858,7 +3858,7 @@
     "description": "Followed by a literal filename (my_passwords.json) rendered as code."
   },
   "importGnomeInstructionsFileHere": {
-    "message": "file here to Zentri.me Vault.",
+    "message": "file here to Krotri Vault.",
     "description": "Follows the my_passwords.json filename."
   },
   "importPasswordagentInstructions": {
@@ -4052,7 +4052,7 @@
     "message": "If you have setup SSO or plan to, Two-step Login may already be enforced through your Identity Provider."
   },
   "twoStepLoginRecoveryWarning": {
-    "message": "Setting up two-step login can permanently lock you out of your Zentri.me Vault account. A recovery code allows you to access your account in the event that you can no longer use your normal two-step login provider (example: you lose your device). Your administrator will not be able to recover your vault if you lose access. We recommend you write down or print the recovery code and keep it in a safe place."
+    "message": "Setting up two-step login can permanently lock you out of your Krotri Vault account. A recovery code allows you to access your account in the event that you can no longer use your normal two-step login provider (example: you lose your device). Your administrator will not be able to recover your vault if you lose access. We recommend you write down or print the recovery code and keep it in a safe place."
   },
   "restrictedItemTypePolicy": {
     "message": "Remove card item type"
@@ -4172,7 +4172,7 @@
     }
   },
   "continueToExternalUrlDesc": {
-    "message": "You are leaving Zentri.me Vault and launching an external website in a new window."
+    "message": "You are leaving Krotri Vault and launching an external website in a new window."
   },
   "twoStepContinueToBitwardenUrlTitle": {
     "message": "Continue to bitwarden.com?"
@@ -4427,7 +4427,7 @@
     "message": "and "
   },
   "passkeyLoginReportHowToUse": {
-    "message": "how to use them in Zentri.me Vault."
+    "message": "how to use them in Krotri Vault."
   },
   "passkeyLoginFound": {
     "message": "Logins that support passkeys"
@@ -5617,13 +5617,13 @@
     "message": "Invite"
   },
   "inviteUserDesc": {
-    "message": "Invite a new user to your organization by entering their Zentri.me Vault account email address below. If they do not have a Zentri.me Vault account already, they will be prompted to create a new account."
+    "message": "Invite a new user to your organization by entering their Krotri Vault account email address below. If they do not have a Krotri Vault account already, they will be prompted to create a new account."
   },
   "inviteUserDescription": {
     "message": "Invite new users to your organization by entering their email address below."
   },
   "inviteUserDescSharedFolders": {
-    "message": "Invite a new user to your organization vault by entering their Zentri.me Vault account email address below. If they do not have a Zentri.me Vault account already, they will be prompted to create a new account.",
+    "message": "Invite a new user to your organization vault by entering their Krotri Vault account email address below. If they do not have a Krotri Vault account already, they will be prompted to create a new account.",
     "description": "VFO1 (shared folder terminology) variant of inviteUserDesc, shown when the vfo1-foundation flag is enabled."
   },
   "inviteMultipleEmailDesc": {
@@ -5766,7 +5766,7 @@
     "message": "CLI"
   },
   "bitWebVault": {
-    "message": "Zentri.me Vault Web"
+    "message": "Krotri Vault Web"
   },
   "bitSecretsManager": {
     "message": "Bitwarden Secrets Manager"
@@ -7115,7 +7115,7 @@
     "message": "Return to registration"
   },
   "joinOrganizationDesc": {
-    "message": "You've been invited to join the organization listed above. To accept the invitation, you need to log in or create a new Zentri.me Vault account."
+    "message": "You've been invited to join the organization listed above. To accept the invitation, you need to log in or create a new Krotri Vault account."
   },
   "finishJoiningThisOrganizationBySettingAMasterPassword": {
     "message": "Finish joining this organization by setting a master password."
@@ -7256,7 +7256,7 @@
     "message": "If your account exists, we've sent you an email with further instructions."
   },
   "deleteRecoverConfirmDesc": {
-    "message": "You have requested to delete your Zentri.me Vault account. Use the button below to confirm."
+    "message": "You have requested to delete your Krotri Vault account. Use the button below to confirm."
   },
   "deleteRecoverOrgConfirmDesc": {
     "message": "You have requested to delete your Bitwarden organization."
@@ -8645,7 +8645,7 @@
     "message": "Edit emergency contact"
   },
   "inviteEmergencyContactDesc": {
-    "message": "Invite a new emergency contact by entering their Zentri.me Vault account email address below. If they do not have a Zentri.me Vault account already, they will be prompted to create a new account."
+    "message": "Invite a new emergency contact by entering their Krotri Vault account email address below. If they do not have a Krotri Vault account already, they will be prompted to create a new account."
   },
   "emergencyAccessRecoveryInitiated": {
     "message": "Emergency access initiated"
@@ -8684,7 +8684,7 @@
     "message": "Invited user."
   },
   "acceptEmergencyAccess": {
-    "message": "You've been invited to become an emergency contact for the user listed above. To accept the invitation, you need to log in or create a new Zentri.me Vault account."
+    "message": "You've been invited to become an emergency contact for the user listed above. To accept the invitation, you need to log in or create a new Krotri Vault account."
   },
   "emergencyInviteAcceptFailed": {
     "message": "Unable to accept invitation. Ask the user to send a new invitation."
@@ -9253,7 +9253,7 @@
     "description": "'Send' is a noun and the name of a feature called 'Bitwarden Send'. It should not be translated."
   },
   "sendAccessTaglineProductDesc": {
-    "message": "Zentri.me Vault Send transmits sensitive, temporary information to others easily and securely.",
+    "message": "Krotri Vault Send transmits sensitive, temporary information to others easily and securely.",
     "description": "'Send' is a noun and the name of a feature called 'Bitwarden Send'. It should not be translated."
   },
   "sendAccessTaglineLearnMore": {
@@ -9365,7 +9365,7 @@
     "description": "This will be used as part of a larger sentence, broken up to include links. The full sentence will read 'Learn more about Bitwarden Send or sign up to **try it today.**'"
   },
   "sendAccessCreatorIdentifier": {
-    "message": "Zentri.me Vault member $USER_IDENTIFIER$ shared the following with you",
+    "message": "Krotri Vault member $USER_IDENTIFIER$ shared the following with you",
     "placeholders": {
       "user_identifier": {
         "content": "$1",
@@ -9390,7 +9390,7 @@
     "description": "Toast message shown when a user clicks the resend code link on the Send access page. 'Send' is a noun and the name of a feature called 'Bitwarden Send'. It should not be translated."
   },
   "viewSendHiddenEmailWarning": {
-    "message": "The Zentri.me Vault user who created this Send has chosen to hide their email address. You should ensure you trust the source of this link before using or downloading its content.",
+    "message": "The Krotri Vault user who created this Send has chosen to hide their email address. You should ensure you trust the source of this link before using or downloading its content.",
     "description": "'Send' is a noun and the name of a feature called 'Bitwarden Send'. It should not be translated."
   },
   "expirationDateIsInvalid": {
@@ -9762,10 +9762,10 @@
     "message": "Decryption error"
   },
   "couldNotDecryptVaultItem": {
-    "message": "Zentri.me Vault could not decrypt the vault item listed below."
+    "message": "Krotri Vault could not decrypt the vault item listed below."
   },
   "couldNotDecryptVaultItems": {
-    "message": "Zentri.me Vault could not decrypt the vault items listed below."
+    "message": "Krotri Vault could not decrypt the vault items listed below."
   },
   "itemId": {
     "message": "Item ID",
@@ -13559,7 +13559,7 @@
     "message": "Get started with your vault"
   },
   "onboardingChecklistSubtitle": {
-    "message": "Complete these steps to secure your personal data and get the most out of Zentri.me Vault"
+    "message": "Complete these steps to secure your personal data and get the most out of Krotri Vault"
   },
   "dismissThisChecklist": {
     "message": "Dismiss this checklist"
@@ -13656,7 +13656,7 @@
     "description": "Label indicating the most common import formats"
   },
   "uriMatchDefaultStrategyHint": {
-    "message": "URI match detection is how Zentri.me Vault identifies autofill suggestions.",
+    "message": "URI match detection is how Krotri Vault identifies autofill suggestions.",
     "description": "Explains to the user that URI match detection determines how Bitwarden suggests autofill options, and clarifies that this default strategy applies when no specific match detection is set for a login item."
   },
   "regExAdvancedOptionWarning": {
@@ -15159,7 +15159,7 @@
     "message": "Your Secrets Manager subscription will upgrade based on the plan selected"
   },
   "bitwardenPasswordManager": {
-    "message": "Zentri.me Vault"
+    "message": "Krotri Vault"
   },
   "secretsManagerComplimentaryPasswordManager": {
     "message": "Your complimentary one year Password Manager subscription will upgrade to the selected plan. You will not be charged until the complimentary period is over."
@@ -16019,7 +16019,7 @@
     "message": "Autofill your passwords securely with one click"
   },
   "setupExtensionPageDescription": {
-    "message": "Connect a compatible browser extension to autofill from Zentri.me Vault"
+    "message": "Connect a compatible browser extension to autofill from Krotri Vault"
   },
   "getTheExtension": {
     "message": "Get the extension"
@@ -16049,7 +16049,7 @@
     "message": "Open browser extension"
   },
   "gettingStartedWithBitwardenPart1": {
-    "message": "For tips on getting started with Zentri.me Vault visit the",
+    "message": "For tips on getting started with Krotri Vault visit the",
     "description": "This will be displayed as part of a larger sentence. The whole sentence reads: 'For tips on getting started with Bitwarden visit the Learning Center and Help Center'"
   },
   "gettingStartedWithBitwardenPart2": {
@@ -16101,7 +16101,7 @@
     "message": "About this setting"
   },
   "permitCipherDetailsDescription": {
-    "message": "Zentri.me Vault will use saved login URIs to identify which icon or change password URL should be used to improve your experience. No information is collected or saved when you use this service."
+    "message": "Krotri Vault will use saved login URIs to identify which icon or change password URL should be used to improve your experience. No information is collected or saved when you use this service."
   },
   "showQuickCopyActionsDetailsDescription": {
     "message": "Add 3 quick copy buttons next to items to copy your username, password, or verification code to the clipboard."
@@ -16473,7 +16473,7 @@
     "message": "There was an error calculating tax for your location. Please try again."
   },
   "individualUpgradeWelcomeMessage": {
-    "message": "Welcome to Zentri.me Vault"
+    "message": "Welcome to Krotri Vault"
   },
   "individualUpgradeDescriptionMessage": {
     "message": "Unlock more security features with Premium, or start sharing items with Families"
@@ -16521,7 +16521,7 @@
     "message": "Algorithm"
   },
   "encryptionKeySettingsHowShouldWeEncryptYourData": {
-    "message": "Choose how Zentri.me Vault should encrypt your vault data. All options are secure, but stronger methods offer better protection - especially against brute-force attacks. The default setting is recommended for most users."
+    "message": "Choose how Krotri Vault should encrypt your vault data. All options are secure, but stronger methods offer better protection - especially against brute-force attacks. The default setting is recommended for most users."
   },
   "encryptionKeySettingsIncreaseImproveSecurity": {
     "message": "Increasing the values above the default will improve security, but your vault may take longer to unlock as a result."
@@ -16927,7 +16927,7 @@
     "message": "Get the extension for easy vault access"
   },
   "extensionPromptBody": {
-    "message": "With a compatible browser extension installed, you can autofill passwords from Zentri.me Vault everywhere online with a single click."
+    "message": "With a compatible browser extension installed, you can autofill passwords from Krotri Vault everywhere online with a single click."
   },
   "extensionPromptImageAlt": {
     "message": "A web browser showing autofill items for the current webpage."
@@ -16978,10 +16978,10 @@
     "message": "Invalid Send password"
   },
   "vaultWelcomeDialogTitle": {
-    "message": "You're in! Welcome to Zentri.me Vault"
+    "message": "You're in! Welcome to Krotri Vault"
   },
   "vaultWelcomeDialogDescription": {
-    "message": "Store all your passwords and personal info in your Zentri.me Vault vault. We'll show you around."
+    "message": "Store all your passwords and personal info in your Krotri Vault vault. We'll show you around."
   },
   "vaultWelcomeDialogPrimaryCta": {
     "message": "Start tour"
@@ -18452,15 +18452,15 @@
     "message": "Service accounts prorated charge"
   },
   "newExperienceDialogTitle": {
-    "message": "Zentri.me Vault has a new look",
+    "message": "Krotri Vault has a new look",
     "description": "Title of the dialog that introduces the redesigned vault to existing users."
   },
   "newExperienceDialogDesc": {
-    "message": "Better experience, same trusted security. Zentri.me Vault has been redesigned so things are easier to find and work like you'd expect.",
+    "message": "Better experience, same trusted security. Krotri Vault has been redesigned so things are easier to find and work like you'd expect.",
     "description": "Body copy of the dialog that introduces the redesigned vault to existing users."
   },
   "newExperienceDialogImgAlt": {
-    "message": "A preview of the Zentri.me Vault workspace.",
+    "message": "A preview of the Krotri Vault workspace.",
     "description": "Alt text for the screenshot shown in the dialog that introduces the redesigned vault."
   },
   "exploreTheNewVault": {

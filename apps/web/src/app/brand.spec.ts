@@ -3,11 +3,11 @@ import { join } from "path";
 
 const src = (path: string) => readFileSync(join(__dirname, "..", path), "utf8");
 
-// Zentri.me rename: the installed name is the full product, the phone label is "Vault".
-describe("Zentri.me Vault display name", () => {
+// Krotri rename: the installed name is the full product, the phone label is "Vault".
+describe("Krotri Vault display name", () => {
   it("names the installed web app", () => {
     const manifest = JSON.parse(src("manifest.json"));
-    expect(manifest.name).toBe("Zentri.me Vault");
+    expect(manifest.name).toBe("Krotri Vault");
     expect(manifest.short_name).toBe("Vault");
   });
 
