@@ -1,9 +1,9 @@
 {
-  "version": "0.19.0",
+  "version": "0.19.1",
   "source": "https://github.com/Busnes-app/ky-ui",
   "files": {
     "brand.json": "4c48c9db47e9ecae3b1be31c56da629caa6d66edd906f0aae1bac9e6bc8f78a7",
-    "brand-krotri.json": "386e678f88380002f2f48783ab9fa89e71c4d433d73b89629637a16f0a8a3c90",
+    "brand-krotri.json": "a8371c12ad444aeffb67dde97fb8285e927d24e084fd62413b97f6203de2397e",
     "themes.js": "8b6d1f0659c09f391693914124a8b97c89730eb21e42db5b8422cf68b89aa906",
     "check-vendor.mjs": "1fdca377e486e52d9e660893ebfc2f1a90ddb6578eca24d8f844bb5485f3e053"
   }
