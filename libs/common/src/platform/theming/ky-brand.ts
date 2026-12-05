@@ -1,8 +1,8 @@
 // Build flavour: Ky (self-hosted, default) or Krotri (hosted, KY_BRAND=krotri at build time).
 // Names, operator line, legal links and default theme come from ky-ui's brand files, vendored
 // unchanged in ./ky-ui (check-vendor.mjs fails on any edit).
-import krotriBrand from "./ky-ui/brand-krotri.json";
-import kyBrand from "./ky-ui/brand.json";
+import * as krotriBrand from "./ky-ui/brand-krotri.json";
+import * as kyBrand from "./ky-ui/brand.json";
 
 export type KyBrandId = "ky" | "krotri";
 
