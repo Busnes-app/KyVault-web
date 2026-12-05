@@ -115,8 +115,8 @@ describe("KyVault build flavours", () => {
     expect(theme.KY_DEFAULT_PAIR).toBe(`${own}-pair`);
     expect(theme.resolveKyThemeHalf("system", false).id).toBe(`${own}-light`);
     expect(theme.resolveKyThemeHalf("system", true).id).toBe(`${own}-dark`);
-    expect(theme.KY_THEME_PALETTES[`${own}-light` as const].accent).toBe(light);
-    expect(theme.KY_THEME_PALETTES[`${own}-dark` as const].accent).toBe(dark);
+    expect(theme.KY_THEME_PALETTES[`${own as "busnes" | "heather"}-light`].accent).toBe(light);
+    expect(theme.KY_THEME_PALETTES[`${own as "busnes" | "heather"}-dark`].accent).toBe(dark);
     expect(theme.KY_THEME_PAIRS).toHaveLength(6);
     expect(theme.KY_THEME_PAIRS.map((p) => p.id)).not.toContain(`${foreign}-pair`);
     expect(theme.KY_THEME_CATALOG.map((e) => e.id).join()).not.toContain(foreign);
