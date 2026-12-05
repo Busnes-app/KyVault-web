@@ -33,7 +33,7 @@ function themeFor(brand: string | undefined): typeof import("./ky-theme") {
 describe("ky-ui brand source", () => {
   it("is ky-ui's release, byte for byte", () => {
     const manifest = JSON.parse(vendored("VERSION").toString());
-    expect(manifest.version).toBe("0.19.0");
+    expect(manifest.version).toBe("0.19.1");
     expect(Object.keys(manifest.files).sort()).toEqual([
       "brand-krotri.json",
       "brand.json",
@@ -96,8 +96,8 @@ describe("KyVault build flavours", () => {
       name: "Krotri Vault",
       fileStem: "Krotri-Vault",
       short: "Vault",
-      // ky-ui keeps "busnes.app LLC" and "Ky Technologies" together with no-break spaces.
-      operatorLine: "Krotri is operated by busnes.app\u00a0LLC. Built on Ky\u00a0Technologies.",
+      // ky-ui keeps "Ky Technologies" together with a no-break space.
+      operatorLine: "Krotri, built on Ky\u00a0Technologies.",
       legal: {
         eula: "https://krotri.com/eula.html",
         privacy: "https://krotri.com/privacy.html",
