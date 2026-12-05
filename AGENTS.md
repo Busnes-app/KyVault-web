@@ -11,6 +11,7 @@ KyVault web vault: the Angular client for KyVault-backend, retaining upstream si
 
 - Match the merged KyVault-backend API; UI feature visibility supplements server authorization.
 - Preserve supported single-tenant workflows and existing Ky themes.
+- Build flavour: `KY_BRAND=krotri` (Docker build arg) is the hosted Krotri build; anything else is Ky (self-hosted). Source copy says KyVault. Code reads names, operator line and legal links from `KY_BRAND` (`libs/common/src/platform/theming/ky-brand.ts`), which reads ky-ui's brand files vendored unchanged in `ky-ui/`. `apps/web/brand.js` rewrites pages, locales, manifest and SVGs for Krotri, never JavaScript. Krotri offers Heather, never Busnes, and vice versa. `brand-gallery/` checks both builds in CI.
 
 # Work Guidance
 

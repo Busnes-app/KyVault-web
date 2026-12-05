@@ -1,6 +1,8 @@
 import { ChangeDetectionStrategy, Component, ElementRef, input, viewChild } from "@angular/core";
 
-const KYVAULT_LICENSE_NOTICE = `Krotri Vault — Busnes.app Password Manager Web Client
+import { KY_BRAND } from "@bitwarden/common/platform/theming/ky-brand";
+
+const KYVAULT_LICENSE_NOTICE = `${KY_BRAND.name} — Password Manager Web Client
 ========================================================
 
 License
@@ -10,11 +12,11 @@ This web client is licensed under the GNU General Public License v3.0
 the Vaultwarden web-vault project.
 
 Corresponding source code and build instructions are provided with this
-distribution and available through the Busnes.app KyVault source repository.
+distribution and available at https://github.com/Busnes-app/KyVault-web.
 
 Trademark & Non-Affiliation Notice
 ----------------------------------
-Krotri Vault and Busnes.app are independent projects and are not associated
+${KY_BRAND.name} and Busnes.app are independent projects and are not associated
 with, sponsored by, endorsed by, or affiliated with Bitwarden Inc.,
 the Bitwarden® project, or the Vaultwarden project.
 
@@ -53,14 +55,12 @@ Typography & Third-Party Notices
       <div class="ky-about-head">
         <div>
           <h2 class="ky-about-name">
-            <span>Krotri Vault</span>
+            <span>{{ brand.name }}</span>
             @if (version()) {
               <span class="ky-about-version">{{ version() }}</span>
             }
           </h2>
-          <p class="ky-about-meta">
-            Encrypted password manager for Busnes.app. Open-source licenses &amp; notices.
-          </p>
+          <p class="ky-about-meta">{{ brand.operatorLine }} Open-source licenses &amp; notices.</p>
         </div>
         <button type="button" class="ky-about-close" (click)="close()">Close</button>
       </div>
@@ -75,6 +75,7 @@ export class KyAboutTriggerComponent {
   readonly hiddenTrigger = input<boolean>(false);
 
   protected readonly licenseText = KYVAULT_LICENSE_NOTICE;
+  protected readonly brand = KY_BRAND;
   private readonly dialogEl = viewChild<ElementRef<HTMLDialogElement>>("dialogEl");
 
   open(): void {

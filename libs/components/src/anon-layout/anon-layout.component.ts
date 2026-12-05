@@ -16,9 +16,10 @@ import { BitSvg } from "@bitwarden/assets/svg";
 import { ClientType } from "@bitwarden/common/enums";
 import { EnvironmentService } from "@bitwarden/common/platform/abstractions/environment.service";
 import { PlatformUtilsService } from "@bitwarden/common/platform/abstractions/platform-utils.service";
+import { KY_BRAND } from "@bitwarden/common/platform/theming/ky-brand";
 import { I18nPipe } from "@bitwarden/ui-common";
 
-import { KyAboutTriggerComponent, KyAuthThemeSelectComponent } from "../ky-busnes";
+import { KyAuthThemeSelectComponent, KyLegalFooterComponent } from "../ky-busnes";
 import {
   ContentVerticalPaddingType,
   FooterVerticalPaddingType,
@@ -45,7 +46,7 @@ export type SecondaryContentLocationType = "main" | "footer";
     TypographyModule,
     RouterModule,
     LandingLayoutModule,
-    KyAboutTriggerComponent,
+    KyLegalFooterComponent,
     KyAuthThemeSelectComponent,
   ],
 })
@@ -96,6 +97,7 @@ export class AnonLayoutComponent implements OnInit, OnChanges {
   protected version?: string;
 
   protected hideYearAndVersion = false;
+  protected readonly krotri = KY_BRAND.id === "krotri";
 
   constructor(
     private environmentService: EnvironmentService,

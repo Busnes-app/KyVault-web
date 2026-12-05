@@ -16,6 +16,9 @@ export class DynamicContentNotAllowedError extends Error {
   }
 }
 
+/** Hosted Krotri build (KY_BRAND=krotri, inlined by webpack); logos pick their static text by it. */
+export const KROTRI_BUILD = process.env.KY_BRAND === "krotri";
+
 export function svg(strings: TemplateStringsArray, ...values: unknown[]): BitSvg {
   if (values.length > 0) {
     throw new DynamicContentNotAllowedError();

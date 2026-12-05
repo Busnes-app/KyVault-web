@@ -1,13 +1,18 @@
-// Busnes suite theme engine for KyVault (aligned with @busnes/ky-ui v0.12.0).
-// Six light/dark palette pairs (twelve halves) plus Match system, with RGB triplet
+// Suite theme engine for KyVault (aligned with @busnes/ky-ui v0.12.0; Heather from v0.19.0).
+// Six light/dark palette pairs per build plus Match system: Busnes on Ky builds, Heather on
+// Krotri builds (KY_BRAND=krotri), never both. Match system follows the build's own pair. RGB triplet
 // derivation so legacy Bitwarden Tailwind `rgb(var(--color-*) / <alpha>)` utilities
 // and newer semantic `--color-bg-*`/`--color-fg-*` tokens stay in sync across every theme.
+
+import { KY_BRAND, KyBrandId } from "./ky-brand";
 
 export type KyThemeScheme = "light" | "dark";
 
 export type KyThemeHalfId =
   | "busnes-light"
   | "busnes-dark"
+  | "heather-light"
+  | "heather-dark"
   | "light-matter"
   | "dark-matter"
   | "white-cliffs"
@@ -20,7 +25,13 @@ export type KyThemeHalfId =
   | "nord";
 
 export type KyThemePairId =
-  "busnes-pair" | "matter-pair" | "ocean-pair" | "forest-pair" | "ky-pair" | "nord-pair";
+  | "busnes-pair"
+  | "heather-pair"
+  | "matter-pair"
+  | "ocean-pair"
+  | "forest-pair"
+  | "ky-pair"
+  | "nord-pair";
 
 export type KyThemeChoice = "system" | KyThemePairId | KyThemeHalfId;
 
@@ -91,9 +102,30 @@ const KY_SUCCESS_DARK = "#86efac";
 const KY_WARNING_LIGHT = "#7a5f00";
 const KY_WARNING_DARK = "#ffd25e";
 
-export const KY_THEME_CATALOG: readonly KyThemeEntry[] = Object.freeze([
+// Each brand's own pair; a build offers only its own (ky-ui pairsForBrand).
+const BRAND_PAIRS: Readonly<Record<KyBrandId, KyThemePairId>> = Object.freeze({
+  ky: "busnes-pair",
+  krotri: "heather-pair",
+});
+
+/** The build's default pair: what Match system and unknown or other-brand choices follow. */
+export const KY_DEFAULT_PAIR: KyThemePairId =
+  KY_BRAND.defaultTheme === "system" ? BRAND_PAIRS.ky : (KY_BRAND.defaultTheme as KyThemePairId);
+
+const offered = (pair: KyThemePairId) =>
+  pair === KY_DEFAULT_PAIR || !Object.values(BRAND_PAIRS).includes(pair);
+
+const ALL_THEMES: readonly KyThemeEntry[] = [
   { id: "busnes-light", name: "Busnes Light", scheme: "light", pair: "busnes-pair", aliases: [] },
   { id: "busnes-dark", name: "Busnes Dark", scheme: "dark", pair: "busnes-pair", aliases: [] },
+  {
+    id: "heather-light",
+    name: "Heather Light",
+    scheme: "light",
+    pair: "heather-pair",
+    aliases: [],
+  },
+  { id: "heather-dark", name: "Heather Dark", scheme: "dark", pair: "heather-pair", aliases: [] },
   {
     id: "light-matter",
     name: "Matter Light",
@@ -140,16 +172,27 @@ export const KY_THEME_CATALOG: readonly KyThemeEntry[] = Object.freeze([
     pair: "nord-pair",
     aliases: ["Nord", "Nord Slate"],
   },
-]);
+];
 
-export const KY_THEME_PAIRS: readonly KyThemePair[] = Object.freeze([
+export const KY_THEME_CATALOG: readonly KyThemeEntry[] = Object.freeze(
+  ALL_THEMES.filter((e) => offered(e.pair)),
+);
+
+const ALL_PAIRS: readonly KyThemePair[] = [
   { id: "busnes-pair", name: "Busnes", light: "busnes-light", dark: "busnes-dark" },
+  { id: "heather-pair", name: "Heather", light: "heather-light", dark: "heather-dark" },
   { id: "matter-pair", name: "Matter", light: "light-matter", dark: "dark-matter" },
   { id: "ocean-pair", name: "Ocean", light: "white-cliffs", dark: "ocean" },
   { id: "forest-pair", name: "Forest", light: "forest-light", dark: "forest" },
   { id: "ky-pair", name: "Ky", light: "polished-ky", dark: "patina-ky" },
   { id: "nord-pair", name: "Nord", light: "paper", dark: "nord" },
-]);
+];
+
+export const KY_THEME_PAIRS: readonly KyThemePair[] = Object.freeze(
+  ALL_PAIRS.filter((p) => offered(p.id)),
+);
+
+const DEFAULT = ALL_PAIRS.find((p) => p.id === KY_DEFAULT_PAIR)!;
 
 export function parseHexRgb(hex: string): readonly [number, number, number] {
   const clean = hex.trim().replace(/^#/, "");
@@ -276,6 +319,35 @@ export const KY_THEME_PALETTES: Readonly<Record<KyThemeHalfId, KyThemePalette>> 
     sidebarStart: "#1f2b2e",
     sidebarEnd: "#1f2b2e",
     buttonText: "#182326",
+  }),
+  // Heather: ky-ui 0.19.0 themes.js, checked by ky-theme.spec.ts.
+  "heather-light": buildPalette({
+    scheme: "light",
+    bg: "#f3f4f7",
+    panel: "#ffffff",
+    ink: "#4c5061",
+    inkStrong: "#1b1e2b",
+    accent: "#5b4482",
+    accentSoft: "#ece8f5",
+    line: "#c8cbd6",
+    glow: "transparent",
+    sidebarStart: "#e9ebf0",
+    sidebarEnd: "#e9ebf0",
+    buttonText: "#ffffff",
+  }),
+  "heather-dark": buildPalette({
+    scheme: "dark",
+    bg: "#1e212b",
+    panel: "#282c38",
+    ink: "#bcc1d4",
+    inkStrong: "#eff1f7",
+    accent: "#baa6e3",
+    accentSoft: "#35314a",
+    line: "#43485c",
+    glow: "transparent",
+    sidebarStart: "#232632",
+    sidebarEnd: "#232632",
+    buttonText: "#1e212b",
   }),
   "light-matter": buildPalette({
     scheme: "light",
@@ -439,7 +511,7 @@ export const KY_THEME_CHOICE_GROUPS: readonly KyThemeChoiceGroup[] = Object.free
         {
           mode: "system" as const,
           label: "Match system",
-          value: pair.id === "busnes-pair" ? ("system" as const) : pair.id,
+          value: pair.id === KY_DEFAULT_PAIR ? ("system" as const) : pair.id,
         },
         { mode: "light" as const, label: "Light", value: pair.light },
         { mode: "dark" as const, label: "Dark", value: pair.dark },
@@ -474,14 +546,14 @@ export function canonicalKyThemeChoice(
     return "system";
   }
   if (trimmed === "light") {
-    return "busnes-light";
+    return DEFAULT.light;
   }
   if (trimmed === "dark") {
-    return "busnes-dark";
+    return DEFAULT.dark;
   }
   const pair = findKyPair(trimmed);
   if (pair) {
-    return pair.id === "busnes-pair" ? "system" : pair.id;
+    return pair.id === KY_DEFAULT_PAIR ? "system" : pair.id;
   }
   const entry = KY_THEME_CATALOG.find(
     (item) => item.id === trimmed || item.name === trimmed || item.aliases.includes(trimmed),
@@ -495,7 +567,7 @@ export function resolveKyThemeHalf(
 ): KyThemeEntry {
   const canonical = canonicalKyThemeChoice(choice) ?? "system";
   if (canonical === "system") {
-    return KY_THEME_CATALOG.find((e) => e.id === (dark ? "busnes-dark" : "busnes-light"))!;
+    return KY_THEME_CATALOG.find((e) => e.id === (dark ? DEFAULT.dark : DEFAULT.light))!;
   }
   const pair = findKyPair(canonical);
   if (pair) {
@@ -504,7 +576,7 @@ export function resolveKyThemeHalf(
   }
   return (
     KY_THEME_CATALOG.find((e) => e.id === canonical) ??
-    KY_THEME_CATALOG.find((e) => e.id === (dark ? "busnes-dark" : "busnes-light"))!
+    KY_THEME_CATALOG.find((e) => e.id === (dark ? DEFAULT.dark : DEFAULT.light))!
   );
 }
 

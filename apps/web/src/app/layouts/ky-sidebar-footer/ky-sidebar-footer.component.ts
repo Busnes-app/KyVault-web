@@ -7,13 +7,13 @@ import { filter, map, startWith } from "rxjs";
 import { LogoutService } from "@bitwarden/auth/common";
 import { AccountService } from "@bitwarden/common/auth/abstractions/account.service";
 import { PlatformUtilsService } from "@bitwarden/common/platform/abstractions/platform-utils.service";
-import { KyAboutTriggerComponent, SideNavService } from "@bitwarden/components";
+import { KyLegalFooterComponent, SideNavService } from "@bitwarden/components";
 import { I18nPipe } from "@bitwarden/ui-common";
 
 @Component({
   selector: "ky-sidebar-footer",
   standalone: true,
-  imports: [AsyncPipe, I18nPipe, KyAboutTriggerComponent, RouterLink],
+  imports: [AsyncPipe, I18nPipe, KyLegalFooterComponent, RouterLink],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="ky-sidebar-foot">
@@ -78,10 +78,10 @@ import { I18nPipe } from "@bitwarden/ui-common";
         </div>
       }
       <footer>
-        <ky-about-trigger
-          [label]="licenseLabel"
+        <ky-legal-footer
+          [licenseLabel]="licenseLabel"
           [version]="(version$ | async) ?? undefined"
-        ></ky-about-trigger>
+        ></ky-legal-footer>
       </footer>
     </div>
   `,
@@ -229,14 +229,14 @@ export class KyMobileActionsComponent {
 @Component({
   selector: "ky-mobile-footer",
   standalone: true,
-  imports: [AsyncPipe, KyAboutTriggerComponent],
+  imports: [AsyncPipe, KyLegalFooterComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <footer class="ky-content-foot">
-      <ky-about-trigger
-        [label]="licenseLabel"
+      <ky-legal-footer
+        [licenseLabel]="licenseLabel"
         [version]="(version$ | async) ?? undefined"
-      ></ky-about-trigger>
+      ></ky-legal-footer>
     </footer>
   `,
 })

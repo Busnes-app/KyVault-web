@@ -16,6 +16,7 @@ import { UserVerificationService } from "@bitwarden/common/auth/abstractions/use
 import { VerificationWithSecret } from "@bitwarden/common/auth/types/verification";
 import { FileDownloadService } from "@bitwarden/common/platform/abstractions/file-download/file-download.service";
 import { PlatformUtilsService } from "@bitwarden/common/platform/abstractions/platform-utils.service";
+import { KY_BRAND } from "@bitwarden/common/platform/theming/ky-brand";
 import { UserId } from "@bitwarden/common/types/guid";
 import {
   ButtonModule,
@@ -227,7 +228,7 @@ export class PersonalRecoveryComponent implements OnDestroy {
         fileName: "KyVault-personal-recovery-kit.txt",
         blobData: new Blob(
           [
-            `Krotri Vault Personal Recovery Kit — version 1\n\nKEEP OFFLINE AND PRIVATE. Anyone with this secret and your encrypted recovery bundle can decrypt your vault key.\n\nRecovery secret: ${pending.secret}\nUser: ${context.userId}\nTenant: ${context.tenantId}\nServer: ${window.location.origin}\n\nSave or print this file and keep it in a safe place outside your vault. This plain-text file contains your recovery secret. Activate the kit in Security settings after saving it. Rotation replaces the previous kit.\n\nThe server stores only encrypted keys, never this secret. No server escrow or organisation-admin escrow exists. The encrypted bundle is also required for recovery; this secret alone is not a vault backup.\n`,
+            `${KY_BRAND.name} Personal Recovery Kit — version 1\n\nKEEP OFFLINE AND PRIVATE. Anyone with this secret and your encrypted recovery bundle can decrypt your vault key.\n\nRecovery secret: ${pending.secret}\nUser: ${context.userId}\nTenant: ${context.tenantId}\nServer: ${window.location.origin}\n\nSave or print this file and keep it in a safe place outside your vault. This plain-text file contains your recovery secret. Activate the kit in Security settings after saving it. Rotation replaces the previous kit.\n\nThe server stores only encrypted keys, never this secret. No server escrow or organisation-admin escrow exists. The encrypted bundle is also required for recovery; this secret alone is not a vault backup.\n`,
           ],
           { type: "text/plain;charset=utf-8" },
         ),

@@ -18,6 +18,7 @@ import { I18nService } from "@bitwarden/common/platform/abstractions/i18n.servic
 import { LogService } from "@bitwarden/common/platform/abstractions/log.service";
 import { PlatformUtilsService } from "@bitwarden/common/platform/abstractions/platform-utils.service";
 import { Utils } from "@bitwarden/common/platform/misc/utils";
+import { KY_BRAND } from "@bitwarden/common/platform/theming/ky-brand";
 import {
   AsyncActionsModule,
   ButtonModule,
@@ -244,11 +245,14 @@ export class TwoFactorSetupAuthenticatorComponent
     new window.QRious({
       element: document.getElementById("qr"),
       value:
-        "otpauth://totp/Krotri%20Vault:" +
+        "otpauth://totp/" +
+        encodeURIComponent(KY_BRAND.name) +
+        ":" +
         Utils.encodeRFC3986URIComponent(email) +
         "?secret=" +
         encodeURIComponent(this.key) +
-        "&issuer=Krotri%20Vault",
+        "&issuer=" +
+        encodeURIComponent(KY_BRAND.name),
       size: 160,
     });
   }
