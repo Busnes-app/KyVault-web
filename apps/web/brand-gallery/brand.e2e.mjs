@@ -60,6 +60,11 @@ async function checkBrand(page, scheme) {
   expect(accent).toBe(theme[scheme]);
 }
 
+// Every layout carries the legal footer (on phones the sidebar copy is hidden, the page copy shows).
+async function checkFooter(page) {
+  await expect(page.locator("ky-legal-footer").last()).toContainText(own.strings.operatorLine);
+}
+
 async function shot(page, label) {
   // Let fonts and the vault list settle so screenshots are stable.
   await page.evaluate(() => document.fonts.ready);
@@ -104,11 +109,13 @@ for (const scheme of ["light", "dark"]) {
       );
       await expect(page.getByRole("heading", { name: "All vaults", level: 1 })).toBeVisible();
       await checkBrand(page, scheme);
+      await checkFooter(page);
       await shot(page, `${label}-vault`);
 
       await page.goto("/#/settings/account");
       await expect(page.getByRole("heading", { name: "Settings" })).toBeVisible();
       await checkBrand(page, scheme);
+      await checkFooter(page);
       await shot(page, `${label}-settings`);
       await context.close();
     });
