@@ -22,6 +22,7 @@ import { of } from "rxjs";
 
 import { FeatureFlag } from "@bitwarden/common/enums/feature-flag.enum";
 import { ConfigService } from "@bitwarden/common/platform/abstractions/config/config.service";
+import { KY_BRAND } from "@bitwarden/common/platform/theming/ky-brand";
 import { I18nPipe } from "@bitwarden/ui-common";
 
 import { drawerSizeToWidthRem } from "../dialog/dialog/dialog.component";
@@ -70,6 +71,7 @@ export class LayoutComponent {
 
   /** Bound in the template, so the constants remain the single source of truth for these widths. */
   protected readonly siderailWidthRem = SIDERAIL_WIDTH_REM;
+  protected readonly brandName = KY_BRAND.name;
   protected readonly mainContentMinWidthRem = MAIN_CONTENT_MIN_WIDTH_REM;
 
   /** Rendered only when nothing is projected into the side-nav slot (ng-content fallback). */

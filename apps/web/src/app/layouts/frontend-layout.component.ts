@@ -3,7 +3,8 @@
 import { Component, OnDestroy, OnInit } from "@angular/core";
 
 import { PlatformUtilsService } from "@bitwarden/common/platform/abstractions/platform-utils.service";
-import { KyAboutTriggerComponent } from "@bitwarden/components";
+import { KY_BRAND } from "@bitwarden/common/platform/theming/ky-brand";
+import { KyLegalFooterComponent } from "@bitwarden/components";
 
 import { EnvironmentSelectorComponent } from "../components/environment-selector/environment-selector.component";
 import { SharedModule } from "../shared";
@@ -13,11 +14,12 @@ import { SharedModule } from "../shared";
 @Component({
   selector: "app-frontend-layout",
   templateUrl: "frontend-layout.component.html",
-  imports: [SharedModule, EnvironmentSelectorComponent, KyAboutTriggerComponent],
+  imports: [SharedModule, EnvironmentSelectorComponent, KyLegalFooterComponent],
 })
 export class FrontendLayoutComponent implements OnInit, OnDestroy {
   version: string;
   year = "2015";
+  protected readonly krotri = KY_BRAND.id === "krotri";
 
   constructor(private platformUtilsService: PlatformUtilsService) {}
 

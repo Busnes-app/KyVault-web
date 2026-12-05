@@ -12,6 +12,31 @@ const webpack = require("webpack");
 const config = require(path.resolve(__dirname, "config.js"));
 const pjson = require(path.resolve(__dirname, "package.json"));
 
+// Build flavour: KY_BRAND=krotri is the hosted Krotri build; anything else is Ky (self-hosted).
+const { KY_BRAND, BRANDED_ASSET, krotriText } = require(path.resolve(__dirname, "brand.js"));
+
+class KrotriBrandPlugin {
+  apply(compiler) {
+    compiler.hooks.thisCompilation.tap("KrotriBrandPlugin", (compilation) => {
+      compilation.hooks.processAssets.tap(
+        {
+          name: "KrotriBrandPlugin",
+          stage: webpack.Compilation.PROCESS_ASSETS_STAGE_OPTIMIZE_TRANSFER,
+        },
+        (assets) => {
+          for (const file of Object.keys(assets).filter((f) => BRANDED_ASSET.test(f))) {
+            const text = assets[file].source().toString();
+            const out = krotriText(file, text);
+            if (out !== text) {
+              compilation.updateAsset(file, new webpack.sources.RawSource(out));
+            }
+          }
+        },
+      );
+    });
+  }
+}
+
 module.exports.getEnv = function getEnv(params) {
   const ENV = params.env?.ENV ?? process.env?.ENV ?? "development";
   const NODE_ENV = params.env?.NODE_ENV ?? process.env?.NODE_ENV ?? "development";
@@ -159,7 +184,7 @@ module.exports.buildConfig = function buildConfig(params) {
     new HtmlWebpackPlugin({
       template: path.resolve(__dirname, "src/404.html"),
       filename: "404.html",
-      chunks: ["styles"],
+      chunks: ["theme_head", "styles"],
       // 404 page is a wildcard, this ensures it uses absolute paths.
       publicPath: "/",
     }),
@@ -202,6 +227,7 @@ module.exports.buildConfig = function buildConfig(params) {
     }),
     new webpack.EnvironmentPlugin({
       ENV: ENV,
+      KY_BRAND: KY_BRAND,
       NODE_ENV: NODE_ENV === "production" ? "production" : "development",
       APPLICATION_VERSION: pjson.version,
       CACHE_TAG: Math.random().toString(36).substring(7),
@@ -213,6 +239,7 @@ module.exports.buildConfig = function buildConfig(params) {
       DEV_FLAGS: NODE_ENV === "development" ? envConfig["devFlags"] : {},
       ADDITIONAL_REGIONS: envConfig["additionalRegions"] ?? [],
     }),
+    ...(KY_BRAND === "krotri" ? [new KrotriBrandPlugin()] : []),
     new AngularWebpackPlugin({
       tsconfig: params.tsConfig,
       entryModule: params.app.entryModule,

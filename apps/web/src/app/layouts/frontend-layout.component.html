@@ -1,11 +1,9 @@
 <router-outlet></router-outlet>
 
 <footer class="tw-text-center tw-my-12">
-  <environment-selector></environment-selector>
+  @if (!krotri) {
+    <environment-selector></environment-selector>
+  }
 
-  <div class="tw-mt-4 tw-flex tw-items-center tw-justify-center tw-gap-2 tw-text-xs tw-text-muted">
-    <span>Krotri Vault</span>
-    <span aria-hidden="true">·</span>
-    <ky-about-trigger label="License" [version]="version"></ky-about-trigger>
-  </div>
+  <ky-legal-footer class="tw-mt-4 tw-block" [version]="version"></ky-legal-footer>
 </footer>

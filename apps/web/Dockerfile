@@ -28,7 +28,9 @@ RUN if [ "${LICENSE_TYPE}" != "commercial" ] ; then \
 
 WORKDIR /source/apps/web
 ARG NPM_COMMAND=dist:bit:selfhost
-RUN npm run ${NPM_COMMAND}
+# Build flavour: ky (self-hosted, default) or krotri (hosted). See webpack.base.js.
+ARG KY_BRAND=ky
+RUN KY_BRAND=${KY_BRAND} npm run ${NPM_COMMAND}
 
 ###############################################
 #                Build stage 2                #

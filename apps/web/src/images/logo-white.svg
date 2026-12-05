@@ -3,5 +3,5 @@
   <circle cx="28" cy="28" r="16" stroke="#182326" stroke-width="3.2"/>
   <circle cx="28" cy="25" r="4.5" fill="#182326"/>
   <path d="M25.5 28.5h5l1.4 9.5h-7.8l1.4-9.5z" fill="#182326"/>
-  <text x="68" y="38" fill="#f2efe8" font-family="'Space Grotesk', ui-sans-serif, system-ui, sans-serif" font-size="32" font-weight="700" letter-spacing="-0.03em">Krotri Vault</text>
+  <text x="68" y="38" fill="#f2efe8" font-family="'Space Grotesk', ui-sans-serif, system-ui, sans-serif" font-size="32" font-weight="700" letter-spacing="-0.03em">KyVault</text>
 </svg>

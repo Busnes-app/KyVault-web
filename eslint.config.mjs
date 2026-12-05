@@ -798,6 +798,10 @@ export default tseslint.config(
       "apps/desktop/desktop_native",
 
       "apps/web/config.js",
+      "apps/web/brand.js",
+
+      // ky-ui release files, vendored byte for byte (ky-ui/VERSION).
+      "libs/common/src/platform/theming/ky-ui/",
       "apps/web/scripts/*.js",
       "apps/web/tailwind.config.js",
 

@@ -13,6 +13,7 @@ import {
   StateProvider,
   GlobalState,
 } from "@bitwarden/common/platform/state";
+import { KY_BRAND } from "@bitwarden/common/platform/theming/ky-brand";
 
 /**
  * Data properties acceptable for use in route objects (see usage in oss-routing.module.ts for example)
@@ -73,7 +74,7 @@ export class RouterService {
       .subscribe((event: NavigationEnd) => {
         this.currentUrl = event.url;
 
-        let title = "Krotri Vault";
+        let title = KY_BRAND.name;
 
         if (this.currentUrl.includes("/sm/")) {
           title = i18nService.t("bitSecretsManager");

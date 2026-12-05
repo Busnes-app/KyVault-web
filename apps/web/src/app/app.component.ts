@@ -21,6 +21,7 @@ import { PlatformUtilsService } from "@bitwarden/common/platform/abstractions/pl
 import { StateService } from "@bitwarden/common/platform/abstractions/state.service";
 import { ServerNotificationsService } from "@bitwarden/common/platform/server-notifications";
 import { StateEventRunnerService } from "@bitwarden/common/platform/state";
+import { KY_BRAND } from "@bitwarden/common/platform/theming/ky-brand";
 import { CipherService } from "@bitwarden/common/vault/abstractions/cipher.service";
 import { InternalFolderService } from "@bitwarden/common/vault/abstractions/folder/folder.service.abstraction";
 import { DialogService, RouterFocusManagerService, ToastService } from "@bitwarden/components";
@@ -44,6 +45,7 @@ export class AppComponent implements OnDestroy, OnInit {
   private destroy$ = new Subject<void>();
 
   loading = false;
+  protected readonly brandName = KY_BRAND.name;
 
   constructor(
     private broadcasterService: BroadcasterService,
