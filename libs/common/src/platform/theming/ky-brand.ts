@@ -10,6 +10,8 @@ export interface KyBrand {
   readonly id: KyBrandId;
   /** Full product name: "KyVault" or "Krotri Vault". */
   readonly name: string;
+  /** The name for downloaded file names: "KyVault" or "Krotri-Vault". */
+  readonly fileStem: string;
   /** Launcher / phone label. */
   readonly short: string;
   /** The one-line footer sentence. */
@@ -29,6 +31,7 @@ export function kyBrandFor(id: KyBrandId): KyBrand {
   return Object.freeze({
     id,
     name: own.products.kyvault.name,
+    fileStem: own.products.kyvault.name.replace(/\s+/g, "-"),
     short: own.products.kyvault.launcherLabel,
     operatorLine: own.strings.operatorLine,
     legal: "legal" in own ? own.legal : undefined,

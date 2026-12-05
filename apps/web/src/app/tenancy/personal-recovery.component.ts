@@ -225,7 +225,7 @@ export class PersonalRecoveryComponent implements OnDestroy {
     if (pending && state.kind === "ready") {
       const context = { userId: state.userId, tenantId: state.status.tenantId };
       this.downloads.download({
-        fileName: "KyVault-personal-recovery-kit.txt",
+        fileName: `${KY_BRAND.fileStem}-personal-recovery-kit.txt`,
         blobData: new Blob(
           [
             `${KY_BRAND.name} Personal Recovery Kit — version 1\n\nKEEP OFFLINE AND PRIVATE. Anyone with this secret and your encrypted recovery bundle can decrypt your vault key.\n\nRecovery secret: ${pending.secret}\nUser: ${context.userId}\nTenant: ${context.tenantId}\nServer: ${window.location.origin}\n\nSave or print this file and keep it in a safe place outside your vault. This plain-text file contains your recovery secret. Activate the kit in Security settings after saving it. Rotation replaces the previous kit.\n\nThe server stores only encrypted keys, never this secret. No server escrow or organisation-admin escrow exists. The encrypted bundle is also required for recovery; this secret alone is not a vault backup.\n`,

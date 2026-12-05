@@ -81,6 +81,7 @@ describe("KyVault build flavours", () => {
     expect(kyBrandFor("ky")).toEqual({
       id: "ky",
       name: "KyVault",
+      fileStem: "KyVault",
       short: "KyVault",
       operatorLine: "Built on Ky Technologies.",
       legal: undefined,
@@ -93,6 +94,7 @@ describe("KyVault build flavours", () => {
     expect(kyBrandFor("krotri")).toEqual({
       id: "krotri",
       name: "Krotri Vault",
+      fileStem: "Krotri-Vault",
       short: "Vault",
       // ky-ui keeps "busnes.app LLC" and "Ky Technologies" together with no-break spaces.
       operatorLine: "Krotri is operated by busnes.app\u00a0LLC. Built on Ky\u00a0Technologies.",
