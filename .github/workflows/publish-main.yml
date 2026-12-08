@@ -122,6 +122,7 @@ jobs:
           build-args: |
             NPM_COMMAND=dist:oss:selfhost
             KY_BRAND=krotri
+            CACHE_TAG=${{ env.TESTED_SHA }}
           labels: org.opencontainers.image.source=https://github.com/${{ github.repository }}
           provenance: mode=max
           sbom: true

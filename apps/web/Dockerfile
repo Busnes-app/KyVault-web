@@ -29,8 +29,10 @@ WORKDIR /source/apps/web
 ARG NPM_COMMAND=dist:bit:selfhost
 # Build flavour: ky (self-hosted, default) or krotri (hosted). See webpack.base.js.
 ARG KY_BRAND=ky
+# Cache-busting tag for runtime-fetched locales; the publish workflow passes the commit SHA.
+ARG CACHE_TAG=
 ENV NODE_OPTIONS=--max-old-space-size=6144
-RUN KY_BRAND=${KY_BRAND} npm run ${NPM_COMMAND} && \
+RUN CACHE_TAG=${CACHE_TAG} KY_BRAND=${KY_BRAND} npm run ${NPM_COMMAND} && \
     KY_BRAND=${KY_BRAND} node brand-gallery/check-build.mjs build
 
 ###############################################
