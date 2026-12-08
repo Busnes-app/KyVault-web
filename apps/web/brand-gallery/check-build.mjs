@@ -33,6 +33,13 @@ for (const page of ["index.html", "404.html"]) {
     failures.push(`${page} title is "${title}"`);
   }
 }
+if (
+  !/<link\b[^>]*rel=["']stylesheet["'][^>]*href=["']css\/vaultwarden\.css["']/.test(
+    read("index.html"),
+  )
+) {
+  failures.push("index.html does not load css/vaultwarden.css");
+}
 
 const branded = /(?:\.html|\.svg|^manifest\.json|^locales\/.+\.json)$/;
 const files = readdirSync(dir, { recursive: true })

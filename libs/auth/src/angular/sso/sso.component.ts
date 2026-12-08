@@ -1,5 +1,5 @@
 import { CommonModule } from "@angular/common";
-import { Component, OnInit } from "@angular/core";
+import { Component, inject, OnInit } from "@angular/core";
 import { takeUntilDestroyed } from "@angular/core/rxjs-interop";
 import { FormControl, FormGroup, Validators, ReactiveFormsModule } from "@angular/forms";
 import { ActivatedRoute, Router, RouterModule } from "@angular/router";
@@ -49,6 +49,7 @@ import { PasswordGenerationServiceAbstraction } from "@bitwarden/generator-legac
 // eslint-disable-next-line no-restricted-imports
 import { CryptoFunctionService } from "@bitwarden/legacy-crypto";
 
+import { HOSTED_SSO_IDENTIFIER, HOSTED_SSO_ONLY } from "./hosted-sso";
 import { SsoClientType, SsoComponentService } from "./sso-component.service";
 
 interface QueryParams {
@@ -87,8 +88,9 @@ export class SsoComponent implements OnInit {
     identifier: new FormControl<string | null>(null, [Validators.required]),
   });
 
+  protected readonly hostedSsoOnly = inject(HOSTED_SSO_ONLY);
   protected redirectUri: string | undefined;
-  protected loggingIn = false;
+  protected loggingIn = this.hostedSsoOnly;
   protected identifier: string | undefined;
   protected state: string | undefined;
   protected codeChallenge: string | undefined;
@@ -165,6 +167,13 @@ export class SsoComponent implements OnInit {
     // If so, we want to initialize the SSO flow with those values.
     if (this.hasParametersFromOtherClientRedirect(qParams)) {
       this.initializeFromRedirectFromOtherClient(qParams);
+    }
+
+    if (this.hostedSsoOnly) {
+      this.identifierFormControl.setValue(HOSTED_SSO_IDENTIFIER);
+      this.loggingIn = true;
+      await this.submit();
+      return;
     }
 
     // Detect if we have landed here with an SSO identifier in the URL.
@@ -258,6 +267,11 @@ export class SsoComponent implements OnInit {
     ) {
       const ssoOrganizationIdentifier = this.getOrgIdentifierFromState(qParams.state ?? "");
       await this.logIn(qParams.code, codeVerifier, ssoOrganizationIdentifier);
+    } else if (this.hostedSsoOnly) {
+      await this.router.navigate(["/login"], {
+        queryParams: { sso_failed: "1" },
+        replaceUrl: true,
+      });
     }
   }
 
@@ -291,7 +305,8 @@ export class SsoComponent implements OnInit {
       return;
     }
 
-    const autoSubmit = (await firstValueFrom(this.route.queryParams)).identifier != null;
+    const autoSubmit =
+      this.hostedSsoOnly || (await firstValueFrom(this.route.queryParams)).identifier != null;
 
     this.identifier = this.identifierFormControl.value ?? "";
     await this.ssoLoginService.setOrganizationSsoIdentifier(this.identifier);
@@ -300,7 +315,13 @@ export class SsoComponent implements OnInit {
     try {
       await this.submitSso();
     } catch (error) {
-      if (autoSubmit) {
+      if (this.hostedSsoOnly) {
+        this.validationService.showError(error);
+        await this.router.navigate(["/login"], {
+          queryParams: { sso_failed: "1" },
+          replaceUrl: true,
+        });
+      } else if (autoSubmit) {
         await this.router.navigate(["/login"]);
       } else {
         this.validationService.showError(error);
@@ -580,7 +601,10 @@ export class SsoComponent implements OnInit {
       });
     }
     this.router.routeReuseStrategy.shouldReuseRoute = () => false;
-    await this.router.navigate(["/login"]);
+    await this.router.navigate(
+      ["/login"],
+      this.hostedSsoOnly ? { queryParams: { sso_failed: "1" }, replaceUrl: true } : undefined,
+    );
   }
 
   private getOrgIdentifierFromState(state: string): string {

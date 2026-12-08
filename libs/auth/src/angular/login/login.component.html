@@ -1,4 +1,37 @@
-<form [bitSubmit]="submit" [formGroup]="formGroup">
+<div *ngIf="hostedSsoOnly" class="tw-grid tw-gap-4" data-testid="hosted-sso-login">
+  <div
+    *ngIf="hostedSsoState !== 'failed' && hostedSsoState !== 'signed_out'"
+    class="tw-text-center"
+  >
+    <bit-icon name="bwi-spinner" class="bwi-spin" [ariaLabel]="'loading' | i18n"></bit-icon>
+    {{ "loading" | i18n }}
+  </div>
+  <ng-container *ngIf="hostedSsoState === 'failed' || hostedSsoState === 'signed_out'">
+    <p *ngIf="hostedSsoState === 'failed'" role="alert" class="tw-text-center tw-text-main tw-m-0">
+      {{ "ssoValidationFailed" | i18n }}
+    </p>
+    <p
+      *ngIf="hostedSsoState === 'signed_out'"
+      role="status"
+      class="tw-text-center tw-text-main tw-m-0"
+    >
+      {{ "loggedOut" | i18n }}
+    </p>
+    <button
+      type="button"
+      bitButton
+      block
+      buttonType="primary"
+      data-testid="hosted-sso-button"
+      (click)="startHostedSso()"
+    >
+      <bit-icon name="bwi-provider" class="tw-mr-1"></bit-icon>
+      {{ hostedSsoState === "failed" ? ("tryAgain" | i18n) : ("useSingleSignOn" | i18n) }}
+    </button>
+  </ng-container>
+</div>
+
+<form *ngIf="!hostedSsoOnly" [bitSubmit]="submit" [formGroup]="formGroup">
   <div [ngClass]="{ 'tw-hidden': loginUiState !== LoginUiState.EMAIL_ENTRY }">
     <!-- Email Address input -->
     <bit-form-field>

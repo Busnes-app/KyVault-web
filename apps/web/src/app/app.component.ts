@@ -264,7 +264,11 @@ export class AppComponent implements OnDestroy, OnInit {
       await logoutPromise;
 
       if (redirect) {
-        await this.router.navigate(["/"]);
+        if (KY_BRAND.id === "krotri") {
+          await this.router.navigate(["/login"], { queryParams: { signed_out: "1" } });
+        } else {
+          await this.router.navigate(["/"]);
+        }
       }
 
       // Wipe the current process to clear active secrets in memory.
