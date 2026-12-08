@@ -12,6 +12,7 @@ KyVault web vault: the Angular client for KyVault-backend, retaining upstream si
 - Match the merged KyVault-backend API; UI feature visibility supplements server authorization.
 - Preserve supported single-tenant workflows and existing Ky themes.
 - Build flavour: `KY_BRAND=krotri` (Docker build arg) is the hosted Krotri build; anything else is Ky (self-hosted). Source copy says KyVault. Code reads names, operator line and legal links from `KY_BRAND` (`libs/common/src/platform/theming/ky-brand.ts`), which reads ky-ui's brand files vendored unchanged in `ky-ui/`. `apps/web/brand.js` rewrites pages, locales, manifest and SVGs for Krotri, never JavaScript. Krotri offers Heather, never Busnes, and vice versa. `brand-gallery/` checks both builds in CI.
+- Hosted SSO-first (`KY_BRAND=krotri`): `apps/web/src/index.html` loads `css/vaultwarden.css`, `/#/login` goes straight to `/#/sso?identifier=00000000-01DC-01DC-01DC-000000000000` (with loop guards on `sso_failed=1` and `signed_out=1`), and `/#/sso` never renders the SSO identifier box. `.github/workflows/publish-main.yml` publishes the attested static `/web-vault` image (`apps/web/Dockerfile` target `web-vault`) at `ghcr.io/busnes-app/kyvault-web:<full sha>-krotri` for `ky-kubernetes` `hosted/build.sh`.
 
 # Work Guidance
 

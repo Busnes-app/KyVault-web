@@ -21,6 +21,8 @@ const theme = krotri
   ? { pair: "heather", light: "#5b4482", dark: "#baa6e3" }
   : { pair: "busnes", light: "#bf3f18", dark: "#f5865f" };
 
+const HOSTED_SSO_IDENTIFIER = "00000000-01DC-01DC-01DC-000000000000";
+
 const user = { email: `gallery-${Date.now()}@example.com`, password: "Gallery-brand-check-2026!" };
 const viewports = {
   phone: { width: 390, height: 844 },
@@ -30,20 +32,27 @@ const viewports = {
 const masterPassword = (page) =>
   page.getByRole("textbox", { name: "Master password * (required)", exact: true });
 
-test.describe.configure({ mode: "serial" });
-
-test.beforeAll(async ({ browser }) => {
-  const page = await browser.newPage();
+async function signUp(page, email, password) {
   await page.goto("/#/signup");
-  await page.getByLabel(/Email address/).fill(user.email);
+  await page.getByLabel(/Email address/).fill(email);
   await page.getByLabel("Name").fill("Gallery");
   await page.getByRole("button", { name: "Continue" }).click();
-  await masterPassword(page).fill(user.password);
-  await page.getByRole("textbox", { name: /^Confirm master password/ }).fill(user.password);
+  await masterPassword(page).fill(password);
+  await page.getByRole("textbox", { name: /^Confirm master password/ }).fill(password);
   // No call to the breach-check service: the gallery runs offline.
   await page.getByRole("checkbox", { name: /known data breaches/ }).uncheck();
   await page.getByRole("button", { name: "Create account" }).click();
   await expect(page).toHaveURL(/#\/vault/);
+}
+
+test.describe.configure({ mode: "serial" });
+
+test.beforeAll(async ({ browser }) => {
+  if (krotri) {
+    return;
+  }
+  const page = await browser.newPage();
+  await signUp(page, user.email, user.password);
   await page.close();
 });
 
@@ -81,11 +90,27 @@ for (const scheme of ["light", "dark"]) {
       const page = await context.newPage();
       const label = `${own.brand}-${scheme}-${width}`;
 
-      await page.goto("/#/login");
-      await expect(page.getByLabel(/Email address/)).toBeVisible();
-      await checkBrand(page, scheme);
-      await expect(page.locator("ky-legal-footer")).toContainText(own.strings.operatorLine);
+      const cssLoaded = page.waitForResponse(
+        (res) => res.url().endsWith("/css/vaultwarden.css") && res.status() === 200,
+      );
+
       if (krotri) {
+        // Hosted Krotri goes straight from /#/login to SSO with the fake identifier and never shows
+        // an email, master-password or SSO-identifier box.
+        const prevalidate = page.waitForRequest((req) =>
+          req.url().includes(`/identity/sso/prevalidate?domainHint=${HOSTED_SSO_IDENTIFIER}`),
+        );
+        await page.goto("/#/login");
+        await cssLoaded;
+        await prevalidate;
+        // On the gallery server (SSO disabled), failure lands on /#/login?sso_failed=1 without looping.
+        await expect(page).toHaveURL(/#\/login\?sso_failed=1/);
+        await expect(page.getByTestId("hosted-sso-button")).toBeVisible();
+        await expect(page.getByLabel(/Email address|SSO identifier|Master password/i)).toHaveCount(
+          0,
+        );
+        await checkBrand(page, scheme);
+        await expect(page.locator("ky-legal-footer")).toContainText(own.strings.operatorLine);
         // One hosted service: no server address, no server picker on sign-in.
         await expect(page.getByText(/Accessing|Logging in on|Creating account on/i)).toHaveCount(0);
         await expect(page.locator("environment-selector")).toHaveCount(0);
@@ -93,14 +118,23 @@ for (const scheme of ["light", "dark"]) {
           "href",
           own.legal.eula,
         );
-      }
-      await shot(page, `${label}-sign-in`);
+        await shot(page, `${label}-sign-in`);
 
-      await page.getByLabel(/Email address/).fill(user.email);
-      await page.getByRole("button", { name: "Continue" }).click();
-      await masterPassword(page).fill(user.password);
-      await page.getByRole("button", { name: "Log in", exact: true }).click();
-      await expect(page).toHaveURL(/#\/vault/);
+        await signUp(page, `gallery-${scheme}-${width}-${Date.now()}@example.com`, user.password);
+      } else {
+        await page.goto("/#/login");
+        await cssLoaded;
+        await expect(page.getByLabel(/Email address/)).toBeVisible();
+        await checkBrand(page, scheme);
+        await expect(page.locator("ky-legal-footer")).toContainText(own.strings.operatorLine);
+        await shot(page, `${label}-sign-in`);
+
+        await page.getByLabel(/Email address/).fill(user.email);
+        await page.getByRole("button", { name: "Continue" }).click();
+        await masterPassword(page).fill(user.password);
+        await page.getByRole("button", { name: "Log in", exact: true }).click();
+        await expect(page).toHaveURL(/#\/vault/);
+      }
       // A new account's first visit opens the welcome dialog.
       const skip = page.getByRole("button", { name: "Skip" });
       await skip.waitFor({ timeout: 15_000 }).then(

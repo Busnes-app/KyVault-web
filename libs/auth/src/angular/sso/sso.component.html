@@ -1,9 +1,9 @@
 <form [formGroup]="formGroup" [bitSubmit]="submit" class="tw-container">
-  <div *ngIf="loggingIn">
+  <div *ngIf="loggingIn || hostedSsoOnly">
     <bit-icon name="bwi-spinner" class="bwi-spin" [ariaLabel]="'loading' | i18n"></bit-icon>
     {{ "loading" | i18n }}
   </div>
-  <div *ngIf="!loggingIn">
+  <div *ngIf="!loggingIn && !hostedSsoOnly">
     <bit-form-field>
       <bit-label>{{ "ssoIdentifier" | i18n }}</bit-label>
       <input bitInput type="text" formControlName="identifier" appAutofocus />

@@ -3,6 +3,7 @@ import {
   Component,
   DestroyRef,
   ElementRef,
+  inject,
   NgZone,
   OnDestroy,
   OnInit,
@@ -56,6 +57,8 @@ import {
   TooltipDirective,
 } from "@bitwarden/components";
 
+import { HOSTED_SSO_IDENTIFIER, HOSTED_SSO_ONLY } from "../sso/hosted-sso";
+
 import { LoginComponentService, PasswordPolicies } from "./login-component.service";
 
 const BroadcasterSubscriptionId = "LoginComponent";
@@ -95,6 +98,8 @@ export class LoginComponent implements OnInit, OnDestroy {
 
   private destroy$ = new Subject<void>();
   readonly Icons = { WaveIcon, VaultIcon, LockIcon };
+  protected readonly hostedSsoOnly = inject(HOSTED_SSO_ONLY);
+  protected hostedSsoState: "redirecting" | "failed" | "signed_out" | null = null;
 
   clientType: ClientType;
   ClientType = ClientType;
@@ -197,6 +202,19 @@ export class LoginComponent implements OnInit, OnDestroy {
    */
   private async defaultOnInit(): Promise<boolean> {
     const params = await firstValueFrom(this.activatedRoute.queryParams);
+    if (this.hostedSsoOnly) {
+      if (params?.sso_failed === "1") {
+        this.hostedSsoState = "failed";
+        return true;
+      }
+      if (params?.signed_out === "1") {
+        this.hostedSsoState = "signed_out";
+        return true;
+      }
+      await this.startHostedSso();
+      return true;
+    }
+
     const paramEmailIsSet = this.applyEmailFromQueryParams(params);
 
     if (!paramEmailIsSet) {
@@ -723,6 +741,14 @@ export class LoginComponent implements OnInit, OnDestroy {
    */
   async handleLoginWithPasskeyClick() {
     await this.router.navigate(["/login-with-passkey"]);
+  }
+
+  async startHostedSso(): Promise<void> {
+    this.hostedSsoState = "redirecting";
+    await this.router.navigate(["/sso"], {
+      queryParams: { identifier: HOSTED_SSO_IDENTIFIER },
+      replaceUrl: true,
+    });
   }
 
   /**

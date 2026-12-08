@@ -45,6 +45,7 @@ export * from "./user-verification/user-verification-dialog.types";
 export * from "./user-verification/user-verification-form-input.component";
 
 // sso
+export * from "./sso/hosted-sso";
 export * from "./sso/sso.component";
 export * from "./sso/sso-component.service";
 export * from "./sso/default-sso-component.service";

@@ -8,12 +8,17 @@ import { DefaultServerSettingsService } from "@bitwarden/common/platform/service
 // eslint-disable-next-line no-restricted-imports
 import { LinkModule } from "@bitwarden/components";
 
+import { HOSTED_SSO_ONLY } from "../sso/hosted-sso";
+
 // FIXME(https://bitwarden.atlassian.net/browse/CL-764): Migrate to OnPush
 // eslint-disable-next-line @angular-eslint/prefer-on-push-component-change-detection
 @Component({
   imports: [CommonModule, JslibModule, LinkModule, RouterModule],
   template: `
-    <div class="tw-text-center vw-signup-link" *ngIf="!(isUserRegistrationDisabled$ | async)">
+    <div
+      class="tw-text-center vw-signup-link"
+      *ngIf="!hostedSsoOnly && !(isUserRegistrationDisabled$ | async)"
+    >
       <a bitLink routerLink="/signup" data-testid="login-create-account-link">{{
         "createAccount" | i18n
       }}</a>
@@ -22,6 +27,7 @@ import { LinkModule } from "@bitwarden/components";
 })
 export class LoginSecondaryContentComponent {
   serverSettingsService = inject(DefaultServerSettingsService);
+  protected readonly hostedSsoOnly = inject(HOSTED_SSO_ONLY);
 
   protected isUserRegistrationDisabled$ = this.serverSettingsService.isUserRegistrationDisabled$;
 }

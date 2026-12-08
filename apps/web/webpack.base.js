@@ -1,4 +1,5 @@
 const fs = require("fs");
+const os = require("os");
 const path = require("path");
 
 const { AngularWebpackPlugin } = require("@ngtools/webpack");
@@ -84,6 +85,12 @@ module.exports.buildConfig = function buildConfig(params) {
     {
       test: /\.(html)$/,
       loader: "html-loader",
+      options: {
+        sources: {
+          // css/vaultwarden.css is rendered at runtime by KyVault-backend.
+          urlFilter: (_attribute, value) => value !== "css/vaultwarden.css",
+        },
+      },
     },
     {
       test: /.(ttf|otf|eot|svg|woff(2)?)(\?[a-z0-9]+)?$/,
@@ -230,7 +237,7 @@ module.exports.buildConfig = function buildConfig(params) {
       KY_BRAND: KY_BRAND,
       NODE_ENV: NODE_ENV === "production" ? "production" : "development",
       APPLICATION_VERSION: pjson.version,
-      CACHE_TAG: Math.random().toString(36).substring(7),
+      CACHE_TAG: process.env.CACHE_TAG || pjson.version,
       URLS: envConfig["urls"] ?? {},
       STRIPE_KEY: envConfig["stripeKey"] ?? "",
       BRAINTREE_KEY: envConfig["braintreeKey"] ?? "",
@@ -457,6 +464,7 @@ module.exports.buildConfig = function buildConfig(params) {
       minimize: NODE_ENV === "production",
       minimizer: [
         new TerserPlugin({
+          parallel: Math.min(Math.max(os.availableParallelism() - 1, 1), 2),
           terserOptions: {
             safari10: true,
             // Replicate Angular CLI behaviour

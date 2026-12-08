@@ -32,6 +32,7 @@ describe("KyVault display name", () => {
     const manifest = JSON.parse(src("manifest.json"));
     expect(manifest.name).toBe("KyVault");
     expect(manifest.short_name).toBe("KyVault");
+    expect(src("index.html")).toContain('<link rel="stylesheet" href="css/vaultwarden.css" />');
   });
 
   it("leaves no Krotri in the English copy or the page shells", () => {

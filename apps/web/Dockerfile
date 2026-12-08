@@ -1,8 +1,7 @@
 ###############################################
 #           Node.js build stage (alpine)      #
 ###############################################
-ARG NODE_VERSION=24
-FROM --platform=$BUILDPLATFORM node:${NODE_VERSION}-alpine AS node-build
+FROM --platform=$BUILDPLATFORM node:24-alpine@sha256:c20202e30389495313c0525dea9595a486ff2b09dda6bdf40bf95706e2498a54 AS node-build
 
 WORKDIR /source
 COPY package*.json ./
@@ -30,7 +29,17 @@ WORKDIR /source/apps/web
 ARG NPM_COMMAND=dist:bit:selfhost
 # Build flavour: ky (self-hosted, default) or krotri (hosted). See webpack.base.js.
 ARG KY_BRAND=ky
-RUN KY_BRAND=${KY_BRAND} npm run ${NPM_COMMAND}
+# Cache-busting tag for runtime-fetched locales; the publish workflow passes the commit SHA.
+ARG CACHE_TAG=
+ENV NODE_OPTIONS=--max-old-space-size=6144
+RUN CACHE_TAG=${CACHE_TAG} KY_BRAND=${KY_BRAND} npm run ${NPM_COMMAND} && \
+    KY_BRAND=${KY_BRAND} node brand-gallery/check-build.mjs build
+
+###############################################
+#   Static web-vault artifact (KyVault)       #
+###############################################
+FROM scratch AS web-vault
+COPY --from=node-build /source/apps/web/build /web-vault
 
 ###############################################
 #                Build stage 2                #
