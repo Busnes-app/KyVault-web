@@ -380,10 +380,9 @@ describe("LayoutComponent push/overlay reconciliation", () => {
     it.each([
       ["desktop (nav pushes)", CONTAINER_WIDTH],
       ["phone (nav overlays)", 300],
-    ])(
-      "is the last child of the main column, not in the side nav: %s",
-      fakeAsync((_, width) => {
-        stubbedClientWidth = width as number;
+    ])("is the last child of the main column, not in the side nav: %s", (_name, width) => {
+      fakeAsync(() => {
+        stubbedClientWidth = width;
         bootHydrated();
 
         const footer = fixture.nativeElement.querySelector("#legal") as HTMLElement;
@@ -391,7 +390,7 @@ describe("LayoutComponent push/overlay reconciliation", () => {
         expect(footer).not.toBeNull();
         expect(main.lastElementChild).toBe(footer);
         expect(fixture.nativeElement.querySelector("bit-side-nav").contains(footer)).toBe(false);
-      }),
-    );
+      })();
+    });
   });
 });
