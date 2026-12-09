@@ -5,7 +5,7 @@ import { LayoutComponent } from "@bitwarden/components";
 
 import {
   KyMobileActionsComponent,
-  KyMobileFooterComponent,
+  KyContentFooterComponent,
 } from "./ky-sidebar-footer/ky-sidebar-footer.component";
 import { ProductSwitcherModule } from "./product-switcher/product-switcher.module";
 
@@ -19,7 +19,7 @@ import { ProductSwitcherModule } from "./product-switcher/product-switcher.modul
     LayoutComponent,
     ProductSwitcherModule,
     KyMobileActionsComponent,
-    KyMobileFooterComponent,
+    KyContentFooterComponent,
   ],
 })
 export class WebLayoutComponent {

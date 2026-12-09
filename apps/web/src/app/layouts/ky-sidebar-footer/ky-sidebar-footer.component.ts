@@ -13,7 +13,7 @@ import { I18nPipe } from "@bitwarden/ui-common";
 @Component({
   selector: "ky-sidebar-footer",
   standalone: true,
-  imports: [AsyncPipe, I18nPipe, KyLegalFooterComponent, RouterLink],
+  imports: [I18nPipe, RouterLink],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="ky-sidebar-foot">
@@ -77,25 +77,16 @@ import { I18nPipe } from "@bitwarden/ui-common";
           </div>
         </div>
       }
-      <footer>
-        <ky-legal-footer
-          [licenseLabel]="licenseLabel"
-          [version]="(version$ | async) ?? undefined"
-        ></ky-legal-footer>
-      </footer>
     </div>
   `,
 })
 export class KySidebarFooterComponent {
   private readonly accountService = inject(AccountService);
   private readonly logoutService = inject(LogoutService);
-  private readonly platformUtilsService = inject(PlatformUtilsService);
   private readonly sideNavService = inject(SideNavService);
   private readonly router = inject(Router);
 
   protected readonly account = toSignal(this.accountService.activeAccount$);
-  protected readonly version$ = this.platformUtilsService.getApplicationVersion();
-  protected readonly licenseLabel = `© ${new Date().getFullYear()} · GPL-3.0 License`;
 
   private readonly currentUrl = toSignal(
     this.router.events.pipe(
@@ -227,20 +218,22 @@ export class KyMobileActionsComponent {
 }
 
 @Component({
-  selector: "ky-mobile-footer",
+  selector: "ky-content-footer",
   standalone: true,
   imports: [AsyncPipe, KyLegalFooterComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <footer class="ky-content-foot">
-      <ky-legal-footer
-        [licenseLabel]="licenseLabel"
-        [version]="(version$ | async) ?? undefined"
-      ></ky-legal-footer>
+      <div class="ky-content-foot-inner">
+        <ky-legal-footer
+          [licenseLabel]="licenseLabel"
+          [version]="(version$ | async) ?? undefined"
+        ></ky-legal-footer>
+      </div>
     </footer>
   `,
 })
-export class KyMobileFooterComponent {
+export class KyContentFooterComponent {
   private readonly platformUtilsService = inject(PlatformUtilsService);
   protected readonly version$ = this.platformUtilsService.getApplicationVersion();
   protected readonly licenseLabel = `© ${new Date().getFullYear()} · GPL-3.0 License`;

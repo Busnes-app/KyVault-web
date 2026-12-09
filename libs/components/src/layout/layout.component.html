@@ -55,7 +55,7 @@
     [id]="mainContentId"
     tabindex="-1"
     bitScrollLayoutHost
-    class="tw-col-start-2 tw-row-start-1 tw-overflow-auto tw-max-h-full tw-bg-background tw-pt-6 tw-@container has-[bit-page]:tw-p-0"
+    class="tw-col-start-2 tw-row-start-1 tw-flex tw-flex-col [&>*]:tw-shrink-0 tw-overflow-auto tw-max-h-full tw-bg-background tw-pt-6 tw-@container has-[bit-page]:tw-p-0"
     [style.min-width.rem]="navOccupiesColumn() ? mainContentMinWidthRem : 0"
     [class.tw-rounded-tl-2xl]="showRoundedCorner()"
     [class]="vfo1Enabled() ? ['tw-p-10', 'has-[bit-header]:tw-pt-0'] : ['tw-p-8']"
@@ -81,9 +81,8 @@
     }
     <!-- ^ If updating this padding, also update the padding correction in bit-banner! ^ -->
     <ng-content></ng-content>
-    @if (hasSideNav() && !navOccupiesColumn()) {
-      <ng-content select="[slot=content-foot]"></ng-content>
-    }
+    <!-- Last child of the main column: at the bottom when content is short, after it when long. -->
+    <ng-content select="[slot=content-foot]"></ng-content>
   </main>
 
   <!-- Footer region (always col 2): overlaps <main> but is a sibling of it — outside the

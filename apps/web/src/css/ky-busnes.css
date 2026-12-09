@@ -814,14 +814,6 @@ bit-layout > main {
   margin: var(--ky-space-1) 0 0;
 }
 
-.ky-sidebar-foot .ky-legal-footer {
-  text-align: start;
-}
-
-.ky-sidebar-foot .ky-legal-links {
-  justify-content: flex-start;
-}
-
 .ky-about {
   box-sizing: border-box;
   width: min(44rem, calc(100vw - 2rem));
@@ -966,10 +958,6 @@ bit-layout > main {
   padding: 0 var(--ky-space-3) var(--ky-space-4);
 }
 
-.ky-sidebar-foot > footer {
-  padding-inline: var(--ky-space-1);
-}
-
 .ky-user {
   display: flex;
   align-items: center;
@@ -1056,8 +1044,18 @@ bit-layout > main {
   min-width: 0;
 }
 
+/* Last child of the main column (a flex column). The host is transparent so the <footer> is the
+   flex item: auto margin pins it to the bottom of short pages, padding keeps a gap on long ones. */
+ky-content-footer {
+  display: contents;
+}
+
 .ky-content-foot {
-  margin-top: var(--ky-space-6);
+  margin-top: auto;
+  padding-top: var(--ky-space-6);
+}
+
+.ky-content-foot-inner {
   padding: var(--ky-space-3) 0 var(--ky-space-2);
   border-top: 1px solid var(--line);
 }
