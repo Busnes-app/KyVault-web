@@ -1044,9 +1044,18 @@ bit-layout > main {
   min-width: 0;
 }
 
-/* Last child of the main column (a flex column): pushed to the bottom when content is short. */
+/* Last child of the main column (a flex column). The host is transparent so the <footer> is the
+   flex item: auto margin pins it to the bottom of short pages, padding keeps a gap on long ones. */
+ky-content-footer {
+  display: contents;
+}
+
 .ky-content-foot {
   margin-top: auto;
+  padding-top: var(--ky-space-6);
+}
+
+.ky-content-foot-inner {
   padding: var(--ky-space-3) 0 var(--ky-space-2);
   border-top: 1px solid var(--line);
 }

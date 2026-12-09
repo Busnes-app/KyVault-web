@@ -224,10 +224,12 @@ export class KyMobileActionsComponent {
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <footer class="ky-content-foot">
-      <ky-legal-footer
-        [licenseLabel]="licenseLabel"
-        [version]="(version$ | async) ?? undefined"
-      ></ky-legal-footer>
+      <div class="ky-content-foot-inner">
+        <ky-legal-footer
+          [licenseLabel]="licenseLabel"
+          [version]="(version$ | async) ?? undefined"
+        ></ky-legal-footer>
+      </div>
     </footer>
   `,
 })

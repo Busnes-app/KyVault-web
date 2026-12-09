@@ -80,6 +80,16 @@ async function checkFooter(page) {
     return !!main && main.lastElementChild?.contains(el);
   });
   expect(lastInMain).toBe(true);
+  // Short pages pin it to the bottom of the column: nothing but main's padding below it.
+  const gap = await footer.evaluate((el) => {
+    const main = el.closest("main");
+    if (main.scrollHeight > main.clientHeight) {
+      return 0;
+    }
+    const pad = parseFloat(getComputedStyle(main).paddingBottom);
+    return main.getBoundingClientRect().bottom - pad - el.getBoundingClientRect().bottom;
+  });
+  expect(Math.abs(gap)).toBeLessThan(40);
 }
 
 async function shot(page, label) {
