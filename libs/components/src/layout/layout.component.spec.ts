@@ -75,7 +75,11 @@ class DeferredStateProvider implements GlobalStateProvider {
 @Component({
   imports: [LayoutComponent, NavigationModule],
   changeDetection: ChangeDetectionStrategy.OnPush,
-  template: `<bit-layout><bit-side-nav></bit-side-nav></bit-layout>`,
+  template: `<bit-layout>
+    <bit-side-nav></bit-side-nav>
+    <p>Content</p>
+    <footer slot="content-foot" id="legal"></footer>
+  </bit-layout>`,
 })
 class HostComponent {}
 
@@ -370,5 +374,24 @@ describe("LayoutComponent push/overlay reconciliation", () => {
 
       expect(sideNav.open()).toBe(false);
     }));
+  });
+
+  describe("legal footer placement", () => {
+    it.each([
+      ["desktop (nav pushes)", CONTAINER_WIDTH],
+      ["phone (nav overlays)", 300],
+    ])(
+      "is the last child of the main column, not in the side nav: %s",
+      fakeAsync((_, width) => {
+        stubbedClientWidth = width as number;
+        bootHydrated();
+
+        const footer = fixture.nativeElement.querySelector("#legal") as HTMLElement;
+        const main = fixture.nativeElement.querySelector("main") as HTMLElement;
+        expect(footer).not.toBeNull();
+        expect(main.lastElementChild).toBe(footer);
+        expect(fixture.nativeElement.querySelector("bit-side-nav").contains(footer)).toBe(false);
+      }),
+    );
   });
 });

@@ -69,9 +69,17 @@ async function checkBrand(page, scheme) {
   expect(accent).toBe(theme[scheme]);
 }
 
-// Every layout carries the legal footer (on phones the sidebar copy is hidden, the page copy shows).
+// Signed-in shell: one legal footer, the last child of the main column, never in the sidebar.
 async function checkFooter(page) {
-  await expect(page.locator("ky-legal-footer").last()).toContainText(own.strings.operatorLine);
+  const footer = page.locator("ky-legal-footer");
+  await expect(footer).toHaveCount(1);
+  await expect(footer).toContainText(own.strings.operatorLine);
+  await expect(page.locator("bit-side-nav ky-legal-footer")).toHaveCount(0);
+  const lastInMain = await footer.evaluate((el) => {
+    const main = el.closest("main");
+    return !!main && main.lastElementChild?.contains(el);
+  });
+  expect(lastInMain).toBe(true);
 }
 
 async function shot(page, label) {
