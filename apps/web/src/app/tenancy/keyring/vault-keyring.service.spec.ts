@@ -120,7 +120,9 @@ function backend(token = jwt({ sub: userId })) {
     hasMasterPassword: false,
     allowance: true,
     steppedUp: false,
-    finishSetup: false,
+    badRequest: false,
+    // Contract change of 10 Dec: the step-up answers 400 (a 403 would log the user out).
+    stepUpStatus: 400,
     // A server without the keyring routes (e.g. the brand gallery's): Rocket's JSON 404.
     noRoutes: false,
     initialized: null as Record<string, any> | null,
@@ -137,6 +139,7 @@ function backend(token = jwt({ sub: userId })) {
   platform.getDevice.mockReturnValue(DeviceType.ChromeBrowser);
   const accounts = mock<AccountService>();
   accounts.activeAccount$ = of({ id: userId } as never);
+  const logout = jest.fn(async () => {});
   const api = new ApiService(
     tokens,
     platform,
@@ -144,7 +147,7 @@ function backend(token = jwt({ sub: userId })) {
     mock(),
     jest.fn(),
     mock(),
-    jest.fn(),
+    logout,
     mock(),
     accounts,
     {
@@ -192,7 +195,7 @@ function backend(token = jwt({ sub: userId })) {
           return reply(409);
         }
         if (!state.allowance && !state.steppedUp) {
-          return reply(403, { message: STEP_UP_REQUIRED });
+          return reply(state.stepUpStatus, { message: STEP_UP_REQUIRED });
         }
         state.allowance = state.steppedUp = false;
         state.initialized = JSON.parse(body);
@@ -206,15 +209,17 @@ function backend(token = jwt({ sub: userId })) {
         state.wrap = null;
         return reply(200);
       case "POST /api/tenancy/keyring/master-password":
-        if (state.finishSetup) {
-          return reply(403, { message: "Finish setting up Krotri Vault in the web vault." });
+        if (state.badRequest) {
+          return reply(400, { message: "A master password hash and key are required" });
         }
-        return state.steppedUp ? reply(200) : reply(403, { message: STEP_UP_REQUIRED });
+        return state.steppedUp
+          ? reply(200)
+          : reply(state.stepUpStatus, { message: STEP_UP_REQUIRED });
       default:
         return reply(403);
     }
   });
-  return { api, state };
+  return { api, state, logout };
 }
 
 function setup(token?: string) {
@@ -501,11 +506,13 @@ wasm("Vault keyring unlock (real X-Wing WASM, real SDK, real ApiService)", () =>
     expect(t.server.state.calls.some((c) => c.url.endsWith("/initialize"))).toBe(false);
   });
 
-  it("first open after the allowance: 403 asks for a step-up, then initializes", async () => {
+  it("first open after the allowance: the step-up 400 asks for a step-up without logging out, then initializes", async () => {
     const t = setup();
     await signInThrough(t, crypto.getRandomValues(new Uint8Array(32)), { allowance: false });
     t.server.state.allowance = false;
-    await expect(t.service.land(userId, false)).resolves.toEqual({ kind: "stepUp" });
+    const landed = await t.service.land(userId, false);
+    expect(t.server.logout).not.toHaveBeenCalled();
+    expect(landed).toEqual({ kind: "stepUp" });
     t.server.state.steppedUp = true;
     await expect(t.service.initialize(userId)).resolves.toEqual({ kind: "unlocked" });
   });
@@ -600,16 +607,17 @@ wasm("Vault keyring unlock (real X-Wing WASM, real SDK, real ApiService)", () =>
     expect(t.server.state.calls.map((c) => c.method)).toEqual(["POST", "GET"]);
   });
 
-  it("test 9: setting a master password needs the KyIdentity step-up (only its 403 message asks for one); the wrap routes send the password hash", async () => {
+  it("test 9: setting a master password needs the KyIdentity step-up (only its exact 400 asks for one, and never logs out); the wrap routes send the password hash", async () => {
     const t = setup();
-    await expect(t.service.setMasterPassword(userId, { key: "k" })).rejects.toBeInstanceOf(
-      StepUpRequired,
-    );
-    t.server.state.finishSetup = true;
+    const refused = await t.service.setMasterPassword(userId, { key: "k" }).catch((e) => e);
+    // The real ApiService logs out on an authenticated 401/403: the step-up must not be one.
+    expect(t.server.logout).not.toHaveBeenCalled();
+    expect(refused).toBeInstanceOf(StepUpRequired);
+    t.server.state.badRequest = true;
     await expect(t.service.setMasterPassword(userId, { key: "k" })).rejects.toMatchObject({
-      statusCode: 403,
+      statusCode: 400,
     });
-    t.server.state.finishSetup = false;
+    t.server.state.badRequest = false;
     t.server.state.steppedUp = true;
     await expect(t.service.setMasterPassword(userId, { key: "k" })).resolves.toBeUndefined();
     await t.service.removeWrap(userId, "mp-hash");

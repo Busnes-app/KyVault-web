@@ -99,12 +99,15 @@ export const wrapContext = (b: { org_id: string; user_id: string }, keyVersion: 
 
 const status = (e: unknown) => (e as { statusCode?: number } | null)?.statusCode;
 
-/** KyVault-backend's `STEP_UP_REQUIRED` (src/api/core/keyring.rs): the only 403 that means step up. */
+/**
+ * KyVault-backend's `STEP_UP_REQUIRED` (src/api/core/keyring.rs), sent as a 400: ApiService logs
+ * out on any authenticated 401/403, so only this exact 400 means "step up".
+ */
 export const STEP_UP_REQUIRED = "Confirm it's you with Krotri Account to continue";
 /** KyVault-backend's 404 for an account with no keyring wrap (`GET /tenancy/keyring`). */
 export const NO_WRAP = "This account has no keyring wrap";
 const needsStepUp = (e: unknown) =>
-  status(e) === 403 && (e as { message?: unknown }).message === STEP_UP_REQUIRED;
+  status(e) === 400 && (e as { message?: unknown }).message === STEP_UP_REQUIRED;
 
 /** The KyIdentity step-up was refused or abandoned; nothing was written. */
 export class StepUpRequired extends Error {}
