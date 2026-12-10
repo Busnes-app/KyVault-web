@@ -57,6 +57,11 @@ export class BraintreeService {
     script.id = "dropin-script";
     script.src = `scripts/dropin.js?cache=${process.env.CACHE_TAG}`;
     script.async = true;
+    // Krotri's Integrity-Policy blocks scripts without SRI (webpack.base.js).
+    if (process.env.KY_DROPIN_SRI) {
+      script.integrity = process.env.KY_DROPIN_SRI;
+      script.crossOrigin = "anonymous";
+    }
     if (autoCreateDropin) {
       script.onload = () => this.createDropin();
     }

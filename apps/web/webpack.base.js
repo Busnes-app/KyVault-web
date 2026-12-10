@@ -27,6 +27,10 @@ if (KY_BRAND === "krotri" && !fs.existsSync(path.join(PQWASM, "pq.wasm"))) {
   throw new Error("Krotri build: run apps/web/scripts/build-pqwasm.sh first");
 }
 const QRIOUS = path.resolve(__dirname, "../../node_modules/qrious/dist/qrious.min.js");
+const DROPIN = path.resolve(
+  __dirname,
+  "../../node_modules/braintree-web-drop-in/dist/browser/dropin.js",
+);
 
 class KrotriBrandPlugin {
   apply(compiler) {
@@ -218,17 +222,9 @@ module.exports.buildConfig = function buildConfig(params) {
         { from: path.resolve(__dirname, "src/images/icons"), to: "images" },
         { from: path.resolve(__dirname, "src/videos"), to: "videos" },
         { from: path.resolve(__dirname, "src/locales"), to: "locales" },
-        {
-          from: QRIOUS,
-          to: "scripts",
-        },
-        {
-          from: path.resolve(
-            __dirname,
-            "../../node_modules/braintree-web-drop-in/dist/browser/dropin.js",
-          ),
-          to: "scripts",
-        },
+        // Krotri copies them byte for byte: Terser would change them and break their SRI (KY_*_SRI).
+        { from: QRIOUS, to: "scripts", info: { minimized: KY_BRAND === "krotri" } },
+        { from: DROPIN, to: "scripts", info: { minimized: KY_BRAND === "krotri" } },
         ...(KY_BRAND === "krotri" ? [{ from: path.join(PQWASM, "pq.wasm"), to: "pq" }] : []),
         {
           from: path.resolve(__dirname, "src/version.json"),
@@ -260,6 +256,7 @@ module.exports.buildConfig = function buildConfig(params) {
       ADDITIONAL_REGIONS: envConfig["additionalRegions"] ?? [],
       KY_PQWASM_SRI: KY_BRAND === "krotri" ? sri(path.join(PQWASM, "pq.wasm")) : "",
       KY_QRIOUS_SRI: KY_BRAND === "krotri" ? sri(QRIOUS) : "",
+      KY_DROPIN_SRI: KY_BRAND === "krotri" ? sri(DROPIN) : "",
     }),
     ...(KY_BRAND === "krotri"
       ? [new KrotriBrandPlugin(), new SubresourceIntegrityPlugin({ hashFuncNames: ["sha384"] })]

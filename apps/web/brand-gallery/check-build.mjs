@@ -58,7 +58,7 @@ for (const file of files) {
 
 // Krotri is served with `Integrity-Policy: blocked-destinations=(script)`: every page's scripts
 // carry a SHA-384 that matches the file, and every other script's hash is in the build (the
-// webpack runtime loads lazy chunks with it). Billing's dropin.js is never loaded by KyVault.
+// webpack runtime loads lazy chunks, and scripts/ is injected, with it).
 if (krotri) {
   const all = readdirSync(dir, { recursive: true }).map((f) => relative(dir, join(dir, f)));
   const sri = (file) =>
@@ -81,7 +81,7 @@ if (krotri) {
       }
     }
   }
-  for (const js of all.filter((f) => f.endsWith(".js") && f !== "scripts/dropin.js")) {
+  for (const js of all.filter((f) => f.endsWith(".js"))) {
     if (!text.includes(sri(js))) {
       failures.push(`${js} has no SHA-384 anywhere in the build`);
     }
