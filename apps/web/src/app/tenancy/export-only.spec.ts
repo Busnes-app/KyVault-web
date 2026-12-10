@@ -232,7 +232,8 @@ describe("web CoreModule wiring", () => {
         init();
       }
     }
-    expect(api.addMiddleware).toHaveBeenCalledTimes(1);
+    // The export-only gate and the hosted step-up (step-up.spec.ts).
+    expect(api.addMiddleware).toHaveBeenCalledTimes(2);
   });
 });
 

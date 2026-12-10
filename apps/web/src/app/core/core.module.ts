@@ -212,6 +212,7 @@ import { WebSdkLoadService } from "../platform/web-sdk-load.service";
 import { WebStorageServiceProvider } from "../platform/web-storage-service.provider";
 import { WebSystemService } from "../platform/web-system.service";
 import { ExportOnlySignalRConnectionService, exportOnlyFetchGate } from "../tenancy/export-only";
+import { confirmStepUpWithDialog, stepUpFetchMiddleware } from "../tenancy/step-up";
 
 import { InitService } from "./init.service";
 import { ENV_URLS } from "./injection-tokens";
@@ -277,6 +278,14 @@ const safeProviders: SafeProvider[] = [
     provide: APP_INITIALIZER as SafeInjectionToken<() => void>,
     useFactory: (api: ApiService) => () => api.addMiddleware(exportOnlyFetchGate()),
     deps: [ApiService],
+    multi: true,
+  }),
+  // Hosted KyVault: permanent deletes need a KyIdentity factor step-up, then replay.
+  safeProvider({
+    provide: APP_INITIALIZER as SafeInjectionToken<() => void>,
+    useFactory: (api: ApiService, dialog: DialogService, win: Window) => () =>
+      api.addMiddleware(stepUpFetchMiddleware(confirmStepUpWithDialog(dialog, win))),
+    deps: [ApiService, DialogService, WINDOW],
     multi: true,
   }),
   safeProvider({
