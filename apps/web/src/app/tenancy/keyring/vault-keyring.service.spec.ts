@@ -46,6 +46,7 @@ import {
   KEYRING_STORE,
   PENDING_KEY,
   START_KEY,
+  STEP_UP_REQUIRED,
   StepUpRequired,
   VaultKeyringService,
   XWING_ADAPTER,
@@ -117,6 +118,7 @@ function backend(token = jwt({ sub: userId })) {
     hasMasterPassword: false,
     allowance: true,
     steppedUp: false,
+    finishSetup: false,
     initialized: null as Record<string, any> | null,
     calls: [] as { method: string; url: string; headers: string; body: string }[],
   };
@@ -183,7 +185,7 @@ function backend(token = jwt({ sub: userId })) {
           return reply(409);
         }
         if (!state.allowance && !state.steppedUp) {
-          return reply(403, { message: "Step-up required" });
+          return reply(403, { message: STEP_UP_REQUIRED });
         }
         state.allowance = state.steppedUp = false;
         state.initialized = JSON.parse(body);
@@ -197,7 +199,10 @@ function backend(token = jwt({ sub: userId })) {
         state.wrap = null;
         return reply(200);
       case "POST /api/tenancy/keyring/master-password":
-        return state.steppedUp ? reply(200) : reply(403, { message: "Step-up required" });
+        if (state.finishSetup) {
+          return reply(403, { message: "Finish setting up Krotri Vault in the web vault." });
+        }
+        return state.steppedUp ? reply(200) : reply(403, { message: STEP_UP_REQUIRED });
       default:
         return reply(403);
     }
@@ -556,11 +561,16 @@ wasm("Vault keyring unlock (real X-Wing WASM, real SDK, real ApiService)", () =>
     expect(t.server.state.calls.map((c) => c.method)).toEqual(["POST", "GET"]);
   });
 
-  it("test 9: setting a master password needs the KyIdentity step-up; the wrap routes send the password hash", async () => {
+  it("test 9: setting a master password needs the KyIdentity step-up (only its 403 message asks for one); the wrap routes send the password hash", async () => {
     const t = setup();
     await expect(t.service.setMasterPassword(userId, { key: "k" })).rejects.toBeInstanceOf(
       StepUpRequired,
     );
+    t.server.state.finishSetup = true;
+    await expect(t.service.setMasterPassword(userId, { key: "k" })).rejects.toMatchObject({
+      statusCode: 403,
+    });
+    t.server.state.finishSetup = false;
     t.server.state.steppedUp = true;
     await expect(t.service.setMasterPassword(userId, { key: "k" })).resolves.toBeUndefined();
     await t.service.removeWrap(userId, "mp-hash");
@@ -572,7 +582,8 @@ wasm("Vault keyring unlock (real X-Wing WASM, real SDK, real ApiService)", () =>
     const t = setup(jwt({ sub: userId, export_only: true }));
     t.server.api.addMiddleware(exportOnlyFetchGate());
     const subkey = crypto.getRandomValues(new Uint8Array(32));
-    const { binding } = await signInThrough(t, subkey, { allowance: false });
+    // KyIdentity always marks an export-only handoff undelivered: only fragment + binding count.
+    const { binding } = await signInThrough(t, subkey, { allowance: false, delivered: false });
     const data = restrictedExportFixture();
     const kek = await crypto.subtle.importKey("raw", subkey, "HKDF", false, ["deriveKey"]);
     // The fixture's user key, as the account's keyring wrap.

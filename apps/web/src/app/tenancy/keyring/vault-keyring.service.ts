@@ -99,6 +99,11 @@ export const wrapContext = (b: { org_id: string; user_id: string }, keyVersion: 
 
 const status = (e: unknown) => (e as { statusCode?: number } | null)?.statusCode;
 
+/** KyVault-backend's `STEP_UP_REQUIRED` (src/api/core/keyring.rs): the only 403 that means step up. */
+export const STEP_UP_REQUIRED = "Confirm it's you with Krotri Account to continue";
+const needsStepUp = (e: unknown) =>
+  status(e) === 403 && (e as { message?: unknown }).message === STEP_UP_REQUIRED;
+
 /** The KyIdentity step-up was refused or abandoned; nothing was written. */
 export class StepUpRequired extends Error {}
 
@@ -199,7 +204,7 @@ export class VaultKeyringService {
   async forget(): Promise<void> {
     this.optIn = null;
     this.firstOpen = null;
-    await clearCachedKek(this.store).catch(() => undefined);
+    await clearCachedKek(this.store).catch((): undefined => undefined);
   }
 
   /**
@@ -226,7 +231,7 @@ export class VaultKeyringService {
       await wipeSeed(this.store, keyringPk);
       throw errorForStatus(res.status) ?? new KeyringError("invalid_authorize_url");
     }
-    const url = ((await res.json().catch(() => null)) as { url?: unknown } | null)?.url;
+    const url = ((await res.json().catch((): null => null)) as { url?: unknown } | null)?.url;
     // Our own server may be compromised: go only to the issuer, and only with our own key.
     return assertAuthorizeUrl(typeof url === "string" ? url : "", {
       issuerOrigin: expected.issuer,
@@ -247,7 +252,7 @@ export class VaultKeyringService {
     if (keyringPk === null) {
       throw new KeyringError("seed_missing");
     }
-    const row = (await this.store.getSeed(keyringPk).catch(() => undefined)) as
+    const row = (await this.store.getSeed(keyringPk).catch((): undefined => undefined)) as
       { fragment?: RawFragment } | undefined;
     let binding: VaultBinding | null = null;
     try {
@@ -347,7 +352,7 @@ export class VaultKeyringService {
           false,
         );
       } catch (e) {
-        if (status(e) === 403) {
+        if (needsStepUp(e)) {
           return { kind: "stepUp" };
         }
         if (status(e) !== 409) {
@@ -407,10 +412,7 @@ export class VaultKeyringService {
     try {
       await this.api.send("POST", "/tenancy/keyring/master-password", body, userId, false);
     } catch (e) {
-      if (status(e) !== 403) {
-        throw e;
-      }
-      throw new StepUpRequired();
+      throw needsStepUp(e) ? new StepUpRequired() : e;
     }
   }
 

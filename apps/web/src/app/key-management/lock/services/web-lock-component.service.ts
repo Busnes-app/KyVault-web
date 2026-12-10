@@ -65,7 +65,7 @@ export class WebLockComponentService implements LockComponentService {
               enabled:
                 (await this.keyring()
                   .storedWrap(userId)
-                  .catch(() => null)) !== null,
+                  .catch((): null => null)) !== null,
             }
           : undefined,
       ),
