@@ -164,15 +164,19 @@ export class KeyringSettingsComponent implements OnInit {
         salt,
       );
       try {
-        await this.keyring.setMasterPassword(userId, {
-          masterPasswordHash: auth.masterPasswordAuthenticationHash,
-          key: unlock.masterKeyWrappedUserKey,
-          kdf: kdf.kdfType,
-          kdfIterations: kdf.iterations,
-          kdfMemory: "memory" in kdf ? kdf.memory : null,
-          kdfParallelism: "parallelism" in kdf ? kdf.parallelism : null,
-          masterPasswordHint: hint || null,
-        });
+        await this.keyring.setMasterPassword(
+          userId,
+          {
+            masterPasswordHash: auth.masterPasswordAuthenticationHash,
+            key: unlock.masterKeyWrappedUserKey,
+            kdf: kdf.kdfType,
+            kdfIterations: kdf.iterations,
+            kdfMemory: "memory" in kdf ? kdf.memory : null,
+            kdfParallelism: "parallelism" in kdf ? kdf.parallelism : null,
+            masterPasswordHint: hint || null,
+          },
+          unlock,
+        );
       } catch (e) {
         if (e instanceof StepUpRequired) {
           // The popup needs a click of its own.

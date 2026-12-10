@@ -7,6 +7,7 @@ import { Router } from "@angular/router";
 import { firstValueFrom, pairwise } from "rxjs";
 
 import { UserVerificationDialogComponent } from "@bitwarden/auth/angular";
+import { InternalUserDecryptionOptionsServiceAbstraction } from "@bitwarden/auth/common";
 import { ApiService } from "@bitwarden/common/abstractions/api.service";
 import { AuthService } from "@bitwarden/common/auth/abstractions/auth.service";
 import { UserVerificationService } from "@bitwarden/common/auth/abstractions/user-verification/user-verification.service.abstraction";
@@ -14,6 +15,7 @@ import { AuthenticationStatus } from "@bitwarden/common/auth/enums/authenticatio
 import { ForceSetPasswordReason } from "@bitwarden/common/auth/models/domain/force-set-password-reason";
 import { AccountCryptographicStateService } from "@bitwarden/common/key-management/account-cryptography/account-cryptographic-state.service";
 import { InternalMasterPasswordServiceAbstraction } from "@bitwarden/common/key-management/master-password/abstractions/master-password.service.abstraction";
+import { MasterPasswordUnlockData } from "@bitwarden/common/key-management/master-password/types/master-password.types";
 import { Utils } from "@bitwarden/common/platform/misc/utils";
 import {
   KeyringError,
@@ -221,27 +223,37 @@ export class VaultKeyringService {
     const stock = new URL(stockUrl);
     const keyringPk = await beginHandoff({ adapter: this.adapter, store: this.store });
     sessionStorage.setItem(PENDING_KEY, keyringPk);
-    const body = new URLSearchParams(stock.searchParams);
-    body.set("keyring_pk", keyringPk);
-    if (sessionStorage.getItem(START_KEY) === "fresh" || localStorage.getItem(SEEN_KEY) !== null) {
-      body.set("fresh", "1");
+    try {
+      const body = new URLSearchParams(stock.searchParams);
+      body.set("keyring_pk", keyringPk);
+      if (
+        sessionStorage.getItem(START_KEY) === "fresh" ||
+        localStorage.getItem(SEEN_KEY) !== null
+      ) {
+        body.set("fresh", "1");
+      }
+      const res = await fetch(`${stock.origin}${stock.pathname}/keyring`, {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/x-www-form-urlencoded" },
+        body,
+      });
+      if (!res.ok) {
+        throw errorForStatus(res.status) ?? new KeyringError("invalid_authorize_url");
+      }
+      const url = ((await res.json().catch((): null => null)) as { url?: unknown } | null)?.url;
+      // Our own server may be compromised: go only to the issuer, and only with our own key.
+      return assertAuthorizeUrl(typeof url === "string" ? url : "", {
+        issuerOrigin: expected.issuer,
+        keyringPk,
+      });
+    } catch (e) {
+      // A start that never left leaves nothing pending: later /lock visits stay on the lock.
+      sessionStorage.removeItem(PENDING_KEY);
+      sessionStorage.removeItem(START_KEY);
+      await wipeSeed(this.store, keyringPk).catch((): undefined => undefined);
+      throw e;
     }
-    const res = await fetch(`${stock.origin}${stock.pathname}/keyring`, {
-      method: "POST",
-      credentials: "same-origin",
-      headers: { "Content-Type": "application/x-www-form-urlencoded" },
-      body,
-    });
-    if (!res.ok) {
-      await wipeSeed(this.store, keyringPk);
-      throw errorForStatus(res.status) ?? new KeyringError("invalid_authorize_url");
-    }
-    const url = ((await res.json().catch((): null => null)) as { url?: unknown } | null)?.url;
-    // Our own server may be compromised: go only to the issuer, and only with our own key.
-    return assertAuthorizeUrl(typeof url === "string" ? url : "", {
-      issuerOrigin: expected.issuer,
-      keyringPk,
-    });
   }
 
   /** Whether a keyring sign-in has come back to this tab and is not finished yet. */
@@ -426,15 +438,27 @@ export class VaultKeyringService {
   /** D5: back to master-password-only. The server refuses it for an account with no password. */
   async removeWrap(userId: UserId, masterPasswordHash: string): Promise<void> {
     await this.api.send("DELETE", "/tenancy/keyring/wrap", { masterPasswordHash }, userId, false);
+    // An explicit opt-out: no offer after later password unlocks until Settings turns it on.
+    this.setDeclined(userId, true);
   }
 
   /** §3.2: an optional master password over the existing user key, behind a KyIdentity step-up. */
-  async setMasterPassword(userId: UserId, body: Record<string, unknown>): Promise<void> {
+  async setMasterPassword(
+    userId: UserId,
+    body: Record<string, unknown>,
+    unlockData: MasterPasswordUnlockData,
+  ): Promise<void> {
     try {
       await this.api.send("POST", "/tenancy/keyring/master-password", body, userId, false);
     } catch (e) {
       throw needsStepUp(e) ? new StepUpRequired() : e;
     }
+    // The account has a master password now: lock screen, Settings and the kit read this state.
+    await this.masterPassword.setMasterPasswordUnlockData(unlockData, userId);
+    const options = this.injector.get(InternalUserDecryptionOptionsServiceAbstraction);
+    const current = await firstValueFrom(options.userDecryptionOptionsById$(userId));
+    current.hasMasterPassword = true; // As the stock set-initial-password service does.
+    await options.setUserDecryptionOptionsById(userId, current);
   }
 
   /**

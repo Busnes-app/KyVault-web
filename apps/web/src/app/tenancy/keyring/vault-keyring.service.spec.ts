@@ -7,6 +7,7 @@ import { Router } from "@angular/router";
 import { mock } from "jest-mock-extended";
 import { BehaviorSubject, Subject, of } from "rxjs";
 
+import { InternalUserDecryptionOptionsServiceAbstraction } from "@bitwarden/auth/common";
 import { ApiService as ApiServiceAbstraction } from "@bitwarden/common/abstractions/api.service";
 import { AccountService } from "@bitwarden/common/auth/abstractions/account.service";
 import { AuthService } from "@bitwarden/common/auth/abstractions/auth.service";
@@ -243,6 +244,8 @@ function setup(token?: string) {
   auth.activeAccountStatus$ = status$;
   const keys = mock<KeyService>();
   const router = mock<Router>();
+  const decryption = mock<InternalUserDecryptionOptionsServiceAbstraction>();
+  decryption.userDecryptionOptionsById$.mockReturnValue(of({ hasMasterPassword: false } as never));
   const dialogs = mock<DialogService>();
   dialogs.openSimpleDialog.mockResolvedValue(false);
   TestBed.configureTestingModule({
@@ -255,6 +258,7 @@ function setup(token?: string) {
       { provide: AccountCryptographicStateService, useValue: cryptoState },
       { provide: Router, useValue: router },
       { provide: DialogService, useValue: dialogs },
+      { provide: InternalUserDecryptionOptionsServiceAbstraction, useValue: decryption },
       { provide: XWING_ADAPTER, useValue: pqAdapter },
       { provide: KEYRING_STORE, useValue: mem.store },
       { provide: KEYRING_ORIGIN, useValue: ORIGIN },
@@ -272,6 +276,7 @@ function setup(token?: string) {
     status$,
     keys,
     dialogs,
+    decryption,
   };
 }
 
@@ -441,6 +446,9 @@ wasm("Vault keyring unlock (real X-Wing WASM, real SDK, real ApiService)", () =>
       await expect(
         t.service.authorizeUrl(`${ORIGIN}/identity/connect/authorize?client_id=web`),
       ).rejects.toMatchObject({ code: "invalid_authorize_url" });
+      // Nothing stays pending: no seed, and a later /lock is not sent to the keyring screen.
+      expect(t.service.pending()).toBe(false);
+      expect(t.mem.seeds.size).toBe(0);
       TestBed.resetTestingModule();
     }
   });
@@ -628,20 +636,45 @@ wasm("Vault keyring unlock (real X-Wing WASM, real SDK, real ApiService)", () =>
 
   it("test 9: setting a master password needs the KyIdentity step-up (only its exact 400 asks for one, and never logs out); the wrap routes send the password hash", async () => {
     const t = setup();
-    const refused = await t.service.setMasterPassword(userId, { key: "k" }).catch((e) => e);
+    const unlockData = { salt: "s" } as never;
+    const refused = await t.service
+      .setMasterPassword(userId, { key: "k" }, unlockData)
+      .catch((e) => e);
     // The real ApiService logs out on an authenticated 401/403: the step-up must not be one.
     expect(t.server.logout).not.toHaveBeenCalled();
     expect(refused).toBeInstanceOf(StepUpRequired);
     t.server.state.badRequest = true;
-    await expect(t.service.setMasterPassword(userId, { key: "k" })).rejects.toMatchObject({
+    await expect(
+      t.service.setMasterPassword(userId, { key: "k" }, unlockData),
+    ).rejects.toMatchObject({
       statusCode: 400,
     });
     t.server.state.badRequest = false;
     t.server.state.steppedUp = true;
-    await expect(t.service.setMasterPassword(userId, { key: "k" })).resolves.toBeUndefined();
+    // Refused attempts change no account state.
+    expect(t.masterPassword.setMasterPasswordUnlockData).not.toHaveBeenCalled();
+    expect(t.decryption.setUserDecryptionOptionsById).not.toHaveBeenCalled();
+    await expect(
+      t.service.setMasterPassword(userId, { key: "k" }, unlockData),
+    ).resolves.toBeUndefined();
+    // Shared account state follows: lock screen, Settings and the kit see the password.
+    expect(t.masterPassword.setMasterPasswordUnlockData).toHaveBeenCalledWith(unlockData, userId);
+    expect(t.decryption.setUserDecryptionOptionsById).toHaveBeenCalledWith(
+      userId,
+      expect.objectContaining({ hasMasterPassword: true }),
+    );
     await t.service.removeWrap(userId, "mp-hash");
     const del = t.server.state.calls.find((c) => c.method === "DELETE")!;
     expect(JSON.parse(del.body)).toEqual({ masterPasswordHash: "mp-hash" });
+  });
+
+  it("D5: turning keyring unlock off stays off: no offer after later password unlocks", async () => {
+    const t = setup();
+    t.server.state.wrap = { keyringUserKey: "AAAA", keyVersion: 1 };
+    await t.service.removeWrap(userId, "mp-hash");
+    expect(t.service.isDeclined(userId)).toBe(true);
+    await t.service.promptAfterPasswordUnlock(userId);
+    expect(t.dialogs.openSimpleDialog).not.toHaveBeenCalled();
   });
 
   it("test 15: an export-only session claims its binding and opens keyringUserKey in the browser", async () => {
