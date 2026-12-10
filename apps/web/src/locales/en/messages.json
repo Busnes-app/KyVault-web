@@ -18475,5 +18475,11 @@
   },
   "resetToDefault": {
     "message": "Reset to default"
+  },
+  "kyStepUpTitle": {
+    "message": "Confirm with your second factor"
+  },
+  "kyStepUpContent": {
+    "message": "This can't be undone. Sign in again with your authenticator code, push approval or passkey to continue."
   }
 }

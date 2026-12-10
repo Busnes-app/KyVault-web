@@ -109,11 +109,10 @@ export function confirmStepUpWithDialog(dialog: DialogService, win: Window): Con
     let confirmed = false;
     const accepted = await dialog.openSimpleDialog({
       type: "warning",
-      title: "Confirm with your second factor",
-      content:
-        "This can't be undone. Sign in again at KyIdentity with your authenticator code, push approval or passkey to continue.",
-      acceptButtonText: "Continue",
-      cancelButtonText: "Cancel",
+      title: { key: "kyStepUpTitle" },
+      content: { key: "kyStepUpContent" },
+      acceptButtonText: { key: "continue" },
+      cancelButtonText: { key: "cancel" },
       acceptAction: async () => {
         confirmed = await runStepUpPopup(win, start);
       },
