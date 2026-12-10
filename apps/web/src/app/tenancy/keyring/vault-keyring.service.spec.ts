@@ -238,6 +238,10 @@ function setup(token?: string) {
     unlocked.key = key;
   });
   const masterPassword = mock<InternalMasterPasswordServiceAbstraction>();
+  // What the SSO strategy sets for an account with no key yet.
+  masterPassword.forceSetPasswordReason$.mockReturnValue(
+    of(ForceSetPasswordReason.SsoNewJitProvisionedUser),
+  );
   const cryptoState = mock<AccountCryptographicStateService>();
   const status$ = new BehaviorSubject(AuthenticationStatus.Locked);
   const auth = mock<AuthService>();
@@ -389,6 +393,23 @@ wasm("Vault keyring unlock (real X-Wing WASM, real SDK, real ApiService)", () =>
     );
     expect(PureCrypto.decapsulate_key_unsigned(shared, privateKey)).toEqual(orgKey);
   });
+
+  it.each([
+    ForceSetPasswordReason.WeakMasterPassword,
+    ForceSetPasswordReason.AdminForcePasswordReset,
+  ])(
+    "a keyring unlock keeps a pending password-change requirement (%s) for authGuard",
+    async (reason) => {
+      const t = setup();
+      t.masterPassword.forceSetPasswordReason$.mockReturnValue(of(reason));
+      await signInThrough(t, crypto.getRandomValues(new Uint8Array(32)));
+
+      await expect(t.service.land(userId, false)).resolves.toEqual({ kind: "unlocked" });
+
+      expect(t.unlocked.key).toBeDefined();
+      expect(t.masterPassword.setForceSetPasswordReason).not.toHaveBeenCalled();
+    },
+  );
 
   it("test 2: no subkey, KEK, seed or fragment leaves the browser, and keyring_pk is never in a GET", async () => {
     const t = setup();

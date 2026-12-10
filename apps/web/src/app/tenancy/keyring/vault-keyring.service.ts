@@ -121,6 +121,13 @@ export type Landing =
   | { kind: "stepUp" }
   | { kind: "locked"; code: string };
 
+/** Set-initial-password reasons that only say the account has no key yet. */
+const KEYRING_SATISFIES: ForceSetPasswordReason[] = [
+  ForceSetPasswordReason.SsoNewJitProvisionedUser,
+  ForceSetPasswordReason.TdeOffboarding,
+  ForceSetPasswordReason.TdeOffboardingUntrustedDevice,
+];
+
 @Injectable({ providedIn: "root" })
 export class VaultKeyringService {
   private readonly api = inject(ApiService);
@@ -537,8 +544,13 @@ export class VaultKeyringService {
 
   private async unlockWith(userId: UserId, userKey: Uint8Array): Promise<void> {
     try {
-      // The SSO strategy marked this account for set-initial-password; a keyring account has a key.
-      await this.masterPassword.setForceSetPasswordReason(ForceSetPasswordReason.None, userId);
+      // The SSO strategy marks a keyless or keyring-only account for set-initial-password; the
+      // keyring supplies its key. Any other pending requirement (a weak master password, an admin
+      // reset) stays for authGuard to enforce.
+      const reason = await firstValueFrom(this.masterPassword.forceSetPasswordReason$(userId));
+      if (KEYRING_SATISFIES.includes(reason)) {
+        await this.masterPassword.setForceSetPasswordReason(ForceSetPasswordReason.None, userId);
+      }
       await this.unlock.unlockWithDecryptedUserKey(
         userId,
         new SymmetricCryptoKey(userKey.slice()) as UserKey,
