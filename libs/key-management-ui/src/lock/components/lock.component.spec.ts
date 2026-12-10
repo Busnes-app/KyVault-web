@@ -752,6 +752,34 @@ describe("LockComponent", () => {
       expect(component.activeUnlockOption).toBe(UnlockOption.Biometrics);
     });
 
+    it("should show the keyring unlock, not log out, for a keyring-only account", async () => {
+      mockKeyService.hasUserKey.mockResolvedValue(false);
+      mockLockComponentService.getAvailableUnlockOptions$.mockReturnValue(
+        of({
+          biometrics: { enabled: false, biometricsStatus: BiometricsStatus.UnlockNeeded },
+          pin: { enabled: false },
+          masterPassword: { enabled: false },
+          prf: { enabled: false },
+          keyring: { enabled: true },
+        } as UnlockOptions),
+      );
+      mockBiometricService.getBiometricsStatusForUser.mockResolvedValue(
+        BiometricsStatus.UnlockNeeded,
+      );
+
+      // ngOnInit drives the real active-account flow into the lock screen.
+      fixture.detectChanges();
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      fixture.detectChanges();
+
+      expect(mockLogoutService.logout).not.toHaveBeenCalled();
+      const buttons = Array.from(
+        (fixture.nativeElement as HTMLElement).querySelectorAll("button"),
+      ).map((b) => b.textContent?.trim());
+      expect(buttons).toContain("Unlock with Krotri Account");
+      fixture.destroy();
+    });
+
     it("should not logout when biometrics is temporarily unavailable but no other options", async () => {
       mockKeyService.hasUserKey.mockResolvedValue(false);
       mockLockComponentService.getAvailableUnlockOptions$.mockReturnValue(

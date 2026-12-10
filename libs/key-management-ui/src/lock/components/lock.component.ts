@@ -286,8 +286,13 @@ export class LockComponent implements OnInit, OnDestroy {
       this.lockComponentService.getAvailableUnlockOptions$(activeAccount.id),
     );
 
-    // The canUseBiometrics query is an expensive operation. Only call if both PIN and master password unlock are unavailable.
-    if (!this.unlockOptions?.masterPassword.enabled && !this.unlockOptions?.pin.enabled) {
+    // The canUseBiometrics query is an expensive operation. Only call if PIN, master password and keyring unlock are unavailable.
+    // Krotri: a keyring-only account unlocks with its Krotri Account, so it must not be logged out here.
+    if (
+      !this.unlockOptions?.masterPassword.enabled &&
+      !this.unlockOptions?.pin.enabled &&
+      !this.unlockOptions?.keyring?.enabled
+    ) {
       const canUseBiometrics = [
         BiometricsStatus.Available,
         ...BIOMETRIC_UNLOCK_TEMPORARY_UNAVAILABLE_STATUSES,
