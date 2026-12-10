@@ -33,11 +33,13 @@ function themeFor(brand: string | undefined): typeof import("./ky-theme") {
 describe("ky-ui brand source", () => {
   it("is ky-ui's release, byte for byte", () => {
     const manifest = JSON.parse(vendored("VERSION").toString());
-    expect(manifest.version).toBe("0.19.1");
+    expect(manifest.version).toBe("0.20.0");
     expect(Object.keys(manifest.files).sort()).toEqual([
       "brand-krotri.json",
       "brand.json",
       "check-vendor.mjs",
+      "keyring.d.ts",
+      "keyring.js",
       "themes.js",
     ]);
     for (const [file, digest] of Object.entries(manifest.files)) {

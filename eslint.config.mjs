@@ -802,6 +802,8 @@ export default tseslint.config(
 
       // ky-ui release files, vendored byte for byte (ky-ui/VERSION).
       "libs/common/src/platform/theming/ky-ui/",
+      // Go wasm_exec.js and pq.wasm built by apps/web/scripts/build-pqwasm.sh.
+      "apps/web/pqwasm/out/",
       "apps/web/scripts/*.js",
       "apps/web/tailwind.config.js",
 

@@ -243,6 +243,7 @@ export class VaultKeyringService {
   async openHandoff(userId: UserId): Promise<{ kek: CryptoKey; binding: VaultBinding } | null> {
     const keyringPk = sessionStorage.getItem(PENDING_KEY);
     sessionStorage.removeItem(PENDING_KEY);
+    sessionStorage.removeItem(START_KEY);
     if (keyringPk === null) {
       throw new KeyringError("seed_missing");
     }
@@ -294,8 +295,8 @@ export class VaultKeyringService {
   /** After a keyring sign-in lands: unlock, first open, or keep the key for a D3 opt-in. */
   async land(userId: UserId, hasMasterPassword: boolean): Promise<Landing> {
     const optIn = sessionStorage.getItem(START_KEY) === "optin";
-    sessionStorage.removeItem(START_KEY);
     if (!this.pending()) {
+      sessionStorage.removeItem(START_KEY);
       return { kind: "none" };
     }
     try {
