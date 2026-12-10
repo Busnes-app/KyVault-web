@@ -59,18 +59,28 @@ export class WebLockComponentService implements LockComponentService {
         const available = await this.webAuthnPrfUnlockService.isPrfUnlockAvailable(userId);
         return { available };
       }),
-      defer(async () =>
+      // Krotri: whether the account has a keyring wrap, or "unknown" when the lookup failed.
+      defer(async (): Promise<boolean | "unknown" | undefined> =>
         KY_BRAND.id === "krotri"
-          ? {
-              enabled:
-                (await this.keyring()
-                  .storedWrap(userId)
-                  .catch((): null => null)) !== null,
-            }
+          ? this.keyring()
+              .storedWrap(userId)
+              .then(
+                (wrap) => wrap !== null,
+                () => "unknown" as const,
+              )
           : undefined,
       ),
     ]).pipe(
-      map(([userDecryptionOptions, prfUnlockInfo, keyring]) => {
+      map(([userDecryptionOptions, prfUnlockInfo, wrap]) => {
+        // A failed lookup (offline, a server error) must not log a keyring-only account out:
+        // without a master password, keep the keyring option, which retries on use.
+        const keyring =
+          wrap === undefined
+            ? undefined
+            : {
+                enabled:
+                  wrap === true || (wrap === "unknown" && !userDecryptionOptions.hasMasterPassword),
+              };
         const unlockOpts: UnlockOptions = {
           masterPassword: {
             enabled: userDecryptionOptions.hasMasterPassword,
