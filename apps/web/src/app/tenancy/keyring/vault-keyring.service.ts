@@ -249,6 +249,11 @@ export class VaultKeyringService {
     return sessionStorage.getItem(PENDING_KEY) !== null;
   }
 
+  /** A D3 opt-in started from an unlocked vault (settings or the offer) that has not landed. */
+  pendingOptIn(): boolean {
+    return this.pending() && sessionStorage.getItem(START_KEY) === "optin";
+  }
+
   /** Claims the binding once and opens the handoff. Null when the server expects no handoff. */
   async openHandoff(userId: UserId): Promise<{ kek: CryptoKey; binding: VaultBinding } | null> {
     const keyringPk = sessionStorage.getItem(PENDING_KEY);
@@ -371,6 +376,15 @@ export class VaultKeyringService {
           throw e;
         }
         this.firstOpen = null;
+        // This session signed in before the winner wrote the keys: take its private key too.
+        const keys = await this.api.send("GET", "/accounts/keys", null, userId, true);
+        if (typeof keys?.privateKey !== "string") {
+          throw e;
+        }
+        await this.cryptoState.setAccountCryptographicState(
+          { V1: { private_key: keys.privateKey as SdkEncString } },
+          userId,
+        );
         await this.unlockWith(userId, await this.openUserKey(pending.kek, pending.binding, stored));
         return { kind: "unlocked" };
       }

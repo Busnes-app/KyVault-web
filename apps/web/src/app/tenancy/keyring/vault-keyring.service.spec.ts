@@ -126,6 +126,7 @@ function backend(token = jwt({ sub: userId })) {
     // A server without the keyring routes (e.g. the brand gallery's): Rocket's JSON 404.
     noRoutes: false,
     initialized: null as Record<string, any> | null,
+    privateKey: null as string | null,
     calls: [] as { method: string; url: string; headers: string; body: string }[],
   };
   const tokens = mock<TokenService>();
@@ -199,9 +200,12 @@ function backend(token = jwt({ sub: userId })) {
         }
         state.allowance = state.steppedUp = false;
         state.initialized = JSON.parse(body);
+        state.privateKey = state.initialized!.encryptedPrivateKey;
         state.wrap = { keyringUserKey: state.initialized!.keyringUserKey, keyVersion: 1 };
         return reply(200);
       }
+      case "GET /api/accounts/keys":
+        return reply(200, { privateKey: state.privateKey });
       case "PUT /api/tenancy/keyring/wrap":
         state.wrap = { keyringUserKey: JSON.parse(body).keyringUserKey, keyVersion: 1 };
         return reply(200);
@@ -517,24 +521,37 @@ wasm("Vault keyring unlock (real X-Wing WASM, real SDK, real ApiService)", () =>
     await expect(t.service.initialize(userId)).resolves.toEqual({ kind: "unlocked" });
   });
 
-  it("a race lost with 409 unlocks with the winner's envelope", async () => {
+  it("a race lost with 409 unlocks with the winner's envelope and the winner's private key", async () => {
     const subkey = crypto.getRandomValues(new Uint8Array(32));
     const t = setup();
     const { binding } = await signInThrough(t, subkey);
     const kek = await crypto.subtle.importKey("raw", subkey, "HKDF", false, ["deriveKey"]);
     const winner = PureCrypto.make_user_key_aes256_cbc_hmac();
     const env = await sealEnvelope(kek, wrapContext(binding, 1), winner);
+    const winnerPrivate = PureCrypto.rsa_generate_keypair();
+    const winnerWrapped = PureCrypto.wrap_decapsulation_key(winnerPrivate, winner);
     // The other browser initialised between our GET and our POST.
     const send = t.server.api.nativeFetch as jest.Mock;
     const real = send.getMockImplementation()!;
     send.mockImplementation(async (r: Request) => {
       if (r.url.endsWith("/initialize")) {
         t.server.state.wrap = { keyringUserKey: btoa(String.fromCharCode(...env)), keyVersion: 1 };
+        t.server.state.privateKey = winnerWrapped;
       }
       return real(r);
     });
     await expect(t.service.land(userId, false)).resolves.toEqual({ kind: "unlocked" });
     expect(Uint8Array.from(t.unlocked.key!.toEncoded())).toEqual(winner);
+    // The loser's session now holds the winner's private key, and its unlocked key opens it.
+    const installed = t.cryptoState.setAccountCryptographicState.mock.calls.at(-1)!;
+    expect(installed[1]).toBe(userId);
+    const wrapped = (installed[0] as { V1: { private_key: string } }).V1.private_key;
+    expect(wrapped).toBe(winnerWrapped);
+    expect(
+      Uint8Array.from(
+        PureCrypto.unwrap_decapsulation_key(wrapped, Uint8Array.from(t.unlocked.key!.toEncoded())),
+      ),
+    ).toEqual(Uint8Array.from(winnerPrivate));
   });
 
   it("test 12: a lock clears the cached KEK, and the lock screen's unlock is a fresh sign-in", async () => {
@@ -565,7 +582,9 @@ wasm("Vault keyring unlock (real X-Wing WASM, real SDK, real ApiService)", () =>
     const t = setup();
     sessionStorage.setItem(START_KEY, "optin");
     const { binding } = await signInThrough(t, subkey, { allowance: false });
+    expect(t.service.pendingOptIn()).toBe(true); // Lets the unlocked account onto the screen.
     await expect(t.service.land(userId, true)).resolves.toEqual({ kind: "password" });
+    expect(t.service.pendingOptIn()).toBe(false);
     expect(t.service.hasOptIn(userId)).toBe(true);
 
     const userKey = PureCrypto.make_user_key_aes256_cbc_hmac();

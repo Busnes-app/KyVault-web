@@ -33,7 +33,10 @@ export const keyringLandingGuard =
     return always || keyring.pending() ? router.createUrlTree(["/" + KEYRING_ROUTE]) : true;
   };
 
-/** The keyring screen is for a signed-in, locked account. */
+/**
+ * The keyring screen is for a signed-in, locked account, or an unlocked one whose opt-in sign-in
+ * just came back (the screen then confirms the master password and adds the wrap).
+ */
 export const keyringScreenGuard: CanActivateFn = async () => {
   const router = inject(Router);
   if (KY_BRAND.id !== "krotri") {
@@ -41,6 +44,7 @@ export const keyringScreenGuard: CanActivateFn = async () => {
   }
   const accounts = inject(AccountService);
   const auth = inject(AuthService);
+  const optIn = inject(VaultKeyringService).pendingOptIn();
   const exportOnly = activeExportOnly(); // Injects too: called before the first await.
   const account = await firstValueFrom(accounts.activeAccount$);
   if (!account) {
@@ -50,7 +54,9 @@ export const keyringScreenGuard: CanActivateFn = async () => {
     return router.createUrlTree(["/" + EXPORT_ROUTE]);
   }
   const status = await firstValueFrom(auth.authStatusFor$(account.id));
-  return status === AuthenticationStatus.Locked || router.createUrlTree(["/"]);
+  const open =
+    status === AuthenticationStatus.Locked || (optIn && status === AuthenticationStatus.Unlocked);
+  return open || router.createUrlTree(["/"]);
 };
 
 /** `/sso` also serves a signed-in account that starts (lock, opt-in) or finishes a keyring sign-in. */

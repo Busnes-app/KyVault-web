@@ -30,15 +30,19 @@ const jwt = (claims: object) =>
 
 // The guards run through the real Router, as on the lock route in oss-routing.module.ts: their
 // async bodies must take every dependency before the first await (else NG0203).
-async function navigate(url: string, { pending = false, exportOnly = false } = {}) {
+async function navigate(
+  url: string,
+  { pending = false, optIn = false, exportOnly = false, status = AuthenticationStatus.Locked } = {},
+) {
   const accounts = mock<AccountService>();
   accounts.activeAccount$ = of({ id: userId } as never);
   const tokens = mock<TokenService>();
   tokens.getAccessToken.mockResolvedValue(jwt({ sub: userId, export_only: exportOnly }));
   const auth = mock<AuthService>();
-  auth.authStatusFor$.mockReturnValue(of(AuthenticationStatus.Locked));
+  auth.authStatusFor$.mockReturnValue(of(status));
   const keyring = mock<VaultKeyringService>();
-  keyring.pending.mockReturnValue(pending);
+  keyring.pending.mockReturnValue(pending || optIn);
+  keyring.pendingOptIn.mockReturnValue(optIn);
   TestBed.configureTestingModule({
     providers: [
       { provide: AccountService, useValue: accounts },
@@ -73,6 +77,18 @@ describe("Krotri keyring guards through the real Router", () => {
 
   it("the keyring screen opens for a signed-in, locked account", async () => {
     await expect(navigate("/" + KEYRING_ROUTE)).resolves.toBe("/" + KEYRING_ROUTE);
+  });
+
+  it("an opt-in started from an unlocked vault reaches the keyring screen when it comes back", async () => {
+    const unlocked = { optIn: true, status: AuthenticationStatus.Unlocked };
+    await expect(navigate("/lock", unlocked)).resolves.toBe("/" + KEYRING_ROUTE);
+  });
+
+  it("an unlocked account with no opt-in pending never sees the keyring screen", async () => {
+    const unlocked = { status: AuthenticationStatus.Unlocked };
+    await expect(navigate("/" + KEYRING_ROUTE, unlocked)).resolves.toBe("/");
+    TestBed.resetTestingModule();
+    await expect(navigate("/" + KEYRING_ROUTE, { ...unlocked, pending: true })).resolves.toBe("/");
   });
 
   it("an export-only session goes to the export from /lock and the keyring screen", async () => {
