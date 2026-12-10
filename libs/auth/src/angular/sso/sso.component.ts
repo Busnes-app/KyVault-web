@@ -351,11 +351,14 @@ export class SsoComponent implements OnInit {
     this.initiateSsoFormPromise = this.apiService.preValidateSso(this.identifier);
     const response = await this.initiateSsoFormPromise;
 
-    const authorizeUrl = await this.buildAuthorizeUrl(
+    let authorizeUrl = await this.buildAuthorizeUrl(
       returnUri,
       includeUserIdentifier,
       response.token,
     );
+    if (this.clientId === ClientType.Web && this.ssoComponentService.keyringAuthorizeUrl) {
+      authorizeUrl = await this.ssoComponentService.keyringAuthorizeUrl(authorizeUrl);
+    }
     this.platformUtilsService.launchUri(authorizeUrl, { sameWindow: true });
   }
 

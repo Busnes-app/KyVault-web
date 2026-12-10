@@ -27,6 +27,17 @@
         <button bitButton type="submit" buttonType="primary" [disabled]="busy() || !password.value">
           Unlock export
         </button>
+        @if (krotri) {
+          <button
+            bitButton
+            type="button"
+            buttonType="secondary"
+            [disabled]="busy()"
+            (click)="unlockWithKeyring()"
+          >
+            Unlock with Krotri Account
+          </button>
+        }
         <button bitButton type="button" buttonType="secondary" (click)="signOut()">Sign out</button>
       </div>
     </form>

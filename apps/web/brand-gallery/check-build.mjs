@@ -2,6 +2,7 @@
 // titles and manifest name its own product, and no page, locale, manifest or SVG names the
 // other flavour. A Krotri build also carries no Busnes accent. URLs are ignored.
 // Usage: KY_BRAND=krotri node apps/web/brand-gallery/check-build.mjs apps/web/build
+import { createHash } from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
 import { join, relative } from "node:path";
 
@@ -52,6 +53,41 @@ for (const file of files) {
   }
   for (const hex of busnes.filter((h) => text.toLowerCase().includes(h))) {
     failures.push(`${file} has Busnes ${hex}`);
+  }
+}
+
+// Krotri is served with `Integrity-Policy: blocked-destinations=(script)`: every page's scripts
+// carry a SHA-384 that matches the file, and every other script's hash is in the build (the
+// webpack runtime loads lazy chunks with it). Billing's dropin.js is never loaded by KyVault.
+if (krotri) {
+  const all = readdirSync(dir, { recursive: true }).map((f) => relative(dir, join(dir, f)));
+  const sri = (file) =>
+    `sha384-${createHash("sha384")
+      .update(readFileSync(join(dir, file)))
+      .digest("base64")}`;
+  const text = all
+    .filter((f) => /\.(?:html|js)$/.test(f))
+    .map(read)
+    .join("\n");
+  for (const page of all.filter((f) => f.endsWith(".html"))) {
+    for (const tag of read(page).match(/<script\b[^>]*>/g) ?? []) {
+      const src = / src="([^"]+)"/.exec(tag)?.[1];
+      if (!src) {
+        continue; // Inline: CSP's business, not SRI's.
+      }
+      const file = src.replace(/^\//, "");
+      if (!tag.includes(`integrity="${sri(file)}"`) || !/ crossorigin="anonymous"/.test(tag)) {
+        failures.push(`${page}: ${tag} lacks a matching SHA-384 integrity`);
+      }
+    }
+  }
+  for (const js of all.filter((f) => f.endsWith(".js") && f !== "scripts/dropin.js")) {
+    if (!text.includes(sri(js))) {
+      failures.push(`${js} has no SHA-384 anywhere in the build`);
+    }
+  }
+  if (!all.includes("pq/pq.wasm") || !text.includes(sri("pq/pq.wasm"))) {
+    failures.push("pq/pq.wasm is missing or not pinned");
   }
 }
 

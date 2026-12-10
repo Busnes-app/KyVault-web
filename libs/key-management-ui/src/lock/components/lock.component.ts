@@ -270,6 +270,10 @@ export class LockComponent implements OnInit, OnDestroy {
       .subscribe();
   }
 
+  protected async unlockWithKeyring(): Promise<void> {
+    await this.lockComponentService.unlockWithKeyring?.();
+  }
+
   private async handleActiveAccountChange(activeAccount: Account) {
     // this account may be unlocked, prevent any prompts so we can redirect to vault
     if (await this.keyService.hasUserKey(activeAccount.id)) {

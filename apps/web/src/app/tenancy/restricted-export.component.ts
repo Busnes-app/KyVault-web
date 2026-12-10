@@ -1,8 +1,10 @@
 import {
   ChangeDetectionStrategy,
   Component,
+  Injector,
   NgZone,
   OnDestroy,
+  OnInit,
   computed,
   inject,
   signal,
@@ -18,6 +20,9 @@ import { AccountService } from "@bitwarden/common/auth/abstractions/account.serv
 import { VaultTimeoutSettingsService } from "@bitwarden/common/key-management/vault-timeout";
 import { FileDownloadService } from "@bitwarden/common/platform/abstractions/file-download/file-download.service";
 import { SdkClientFactory } from "@bitwarden/common/platform/abstractions/sdk/sdk-client-factory";
+import { Utils } from "@bitwarden/common/platform/misc/utils";
+import { KY_BRAND } from "@bitwarden/common/platform/theming/ky-brand";
+import { openEnvelope } from "@bitwarden/common/platform/theming/ky-ui/keyring";
 import { UserId } from "@bitwarden/common/types/guid";
 import {
   ButtonModule,
@@ -30,6 +35,7 @@ import { PasswordManagerClient } from "@bitwarden/sdk-internal";
 import { ExportHelper } from "@bitwarden/vault-export-core";
 
 import { EXPORT_PATH } from "./export-only";
+import { VaultKeyringService, wrapContext } from "./keyring/vault-keyring.service";
 import {
   RestrictedExport,
   decryptRestrictedExport,
@@ -46,7 +52,7 @@ import {
   templateUrl: "restricted-export.component.html",
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
-export class RestrictedExportComponent implements OnDestroy {
+export class RestrictedExportComponent implements OnInit, OnDestroy {
   private readonly api = inject(ApiService);
   private readonly accounts = inject(AccountService);
   private readonly downloads = inject(FileDownloadService);
@@ -57,6 +63,11 @@ export class RestrictedExportComponent implements OnDestroy {
   private readonly managedSettings = inject(ManagedSettingsService);
   private readonly timeouts = inject(VaultTimeoutSettingsService);
   private readonly zone = inject(NgZone);
+  private readonly injector = inject(Injector);
+  private get keyring() {
+    return this.injector.get(VaultKeyringService);
+  }
+  protected readonly krotri = KY_BRAND.id === "krotri";
   private readonly expiry = { timer: undefined as ReturnType<typeof setTimeout> | undefined };
 
   protected readonly account = toSignal(this.accounts.activeAccount$);
@@ -73,6 +84,45 @@ export class RestrictedExportComponent implements OnDestroy {
 
   ngOnDestroy(): void {
     this.clear();
+  }
+
+  async ngOnInit(): Promise<void> {
+    if (this.krotri && this.keyring.pending()) {
+      await this.unlockWithKeyring();
+    }
+  }
+
+  /** §5.4: a keyring sign-in just landed; its key opens `keyringUserKey`, in this browser. */
+  protected async unlockWithKeyring(): Promise<void> {
+    const account = this.account();
+    if (this.busy() || !account) {
+      return;
+    }
+    if (!this.keyring.pending()) {
+      return this.keyring.signIn("fresh");
+    }
+    this.busy.set(true);
+    this.error.set("");
+    try {
+      const opened = await this.keyring.openHandoff(account.id);
+      const data = parseRestrictedExport(
+        await this.api.send("GET", EXPORT_PATH, null, account.id, true),
+      );
+      if (!opened || !data.keyringUserKey) {
+        this.error.set("Enter your master password to unlock your export.");
+        return;
+      }
+      const userKey = await openEnvelope(
+        opened.kek,
+        wrapContext(opened.binding, data.keyringKeyVersion ?? 1),
+        new Uint8Array(Utils.fromB64ToArray(data.keyringUserKey)),
+      );
+      await this.open(data, userKey, account.id);
+    } catch {
+      this.error.set("Your Krotri Account did not unlock your export. Try again.");
+    } finally {
+      this.busy.set(false);
+    }
   }
 
   protected async unlock(): Promise<void> {
@@ -96,28 +146,35 @@ export class RestrictedExportComponent implements OnDestroy {
         );
         return;
       }
+      let userKey: Uint8Array;
       try {
-        const lockAfter = await this.lockAfterMs(account.id);
-        this.opened.set({ data, userKey: unlockRestrictedExport(data, password) });
-        // The vault timeout does not see this screen (the account stays locked): apply it here.
-        // Outside the zone, so a long timer does not hold the app unstable.
-        this.expiry.timer = this.zone.runOutsideAngular(() =>
-          setTimeout(
-            () =>
-              this.zone.run(() => {
-                this.clear();
-                this.message.set("");
-                this.error.set("Your export locked again. Enter your master password to continue.");
-              }),
-            lockAfter,
-          ),
-        );
+        userKey = unlockRestrictedExport(data, password);
       } catch {
         this.error.set("That master password did not unlock your export.");
+        return;
       }
+      await this.open(data, userKey, account.id);
     } finally {
       this.busy.set(false);
     }
+  }
+
+  private async open(data: RestrictedExport, userKey: Uint8Array, userId: UserId): Promise<void> {
+    const lockAfter = await this.lockAfterMs(userId);
+    this.opened.set({ data, userKey });
+    // The vault timeout does not see this screen (the account stays locked): apply it here.
+    // Outside the zone, so a long timer does not hold the app unstable.
+    this.expiry.timer = this.zone.runOutsideAngular(() =>
+      setTimeout(
+        () =>
+          this.zone.run(() => {
+            this.clear();
+            this.message.set("");
+            this.error.set("Your export locked again. Unlock it again to continue.");
+          }),
+        lockAfter,
+      ),
+    );
   }
 
   protected async downloadEncrypted(): Promise<void> {

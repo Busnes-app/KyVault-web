@@ -53,6 +53,20 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      # The keyring spec opens a handoff with the real X-Wing WASM (never committed).
+      - name: Set up Go
+        if: matrix.name == 'Test web'
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: apps/web/pqwasm/go.mod
+          cache: false
+
+      - name: Build the X-Wing WASM
+        if: matrix.name == 'Test web'
+        run: |
+          bash apps/web/scripts/build-pqwasm.sh
+          test -z "$(git ls-files '*.wasm')"
+
       - name: ${{ matrix.name }}
         run: ${{ matrix.run }}
 
@@ -99,6 +113,17 @@ jobs:
 
       - name: Install dependencies
         run: npm ci
+
+      - name: Set up Go
+        if: matrix.brand == 'krotri'
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: apps/web/pqwasm/go.mod
+          cache: false
+
+      - name: Build the X-Wing WASM
+        if: matrix.brand == 'krotri'
+        run: bash apps/web/scripts/build-pqwasm.sh
 
       - name: Build web
         run: npm run build:oss:selfhost:prod --workspace apps/web

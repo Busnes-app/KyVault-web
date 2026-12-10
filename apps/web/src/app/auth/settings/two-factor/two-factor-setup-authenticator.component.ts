@@ -128,6 +128,11 @@ export class TwoFactorSetupAuthenticatorComponent
     this.qrScript = window.document.createElement("script");
     this.qrScript.src = "scripts/qrious.min.js";
     this.qrScript.async = true;
+    // Krotri's Integrity-Policy blocks scripts without SRI (webpack.base.js).
+    if (process.env.KY_QRIOUS_SRI) {
+      this.qrScript.integrity = process.env.KY_QRIOUS_SRI;
+      this.qrScript.crossOrigin = "anonymous";
+    }
   }
 
   async ngOnInit() {

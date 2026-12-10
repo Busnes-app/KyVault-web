@@ -27,6 +27,10 @@ export type UnlockOptions = {
   prf: {
     enabled: boolean;
   };
+  /** Hosted Krotri web vault only: the account has a keyring wrap (Unlock with Krotri Account). */
+  keyring?: {
+    enabled: boolean;
+  };
 };
 
 /**
@@ -55,4 +59,7 @@ export abstract class LockComponentService {
 
   // Multi client
   abstract getAvailableUnlockOptions$(userId: UserId): Observable<UnlockOptions | null>;
+
+  /** Hosted Krotri web vault: starts a fresh Krotri Account sign-in that unlocks the vault. */
+  unlockWithKeyring?(): Promise<void>;
 }

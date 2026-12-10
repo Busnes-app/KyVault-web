@@ -1,4 +1,14 @@
 ###############################################
+#   X-Wing WASM for the Krotri keyring        #
+###############################################
+# ky-primitives cmd/pqwasm, pinned in apps/web/pqwasm/go.mod; build output, never committed.
+FROM --platform=$BUILDPLATFORM golang:1.27.4-alpine@sha256:70bd7ddea8b6cbe5d6943cde279d6b67feb10cc924fb9100d1d8757c1575b280 AS pqwasm
+WORKDIR /source/apps/web
+COPY apps/web/pqwasm/go.mod apps/web/pqwasm/go.sum apps/web/pqwasm/tools.go ./pqwasm/
+COPY apps/web/scripts/build-pqwasm.sh ./scripts/
+RUN apk add --no-cache bash && bash scripts/build-pqwasm.sh
+
+###############################################
 #           Node.js build stage (alpine)      #
 ###############################################
 FROM --platform=$BUILDPLATFORM node:24-alpine@sha256:c20202e30389495313c0525dea9595a486ff2b09dda6bdf40bf95706e2498a54 AS node-build
@@ -7,6 +17,7 @@ WORKDIR /source
 COPY package*.json ./
 COPY . .
 RUN npm ci
+COPY --from=pqwasm /source/apps/web/pqwasm/out /source/apps/web/pqwasm/out
 
 # Override SDK if custom artifacts are present
 RUN if [ -d "sdk-internal" ]; then \

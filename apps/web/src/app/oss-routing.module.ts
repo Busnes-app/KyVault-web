@@ -104,6 +104,13 @@ import {
   exportOnlyRedirectGuard,
   exportOnlySessionGuard,
 } from "./tenancy/export-only";
+import { KeyringUnlockComponent } from "./tenancy/keyring/keyring-unlock.component";
+import {
+  KEYRING_ROUTE,
+  keyringLandingGuard,
+  keyringScreenGuard,
+  keyringSsoGuard,
+} from "./tenancy/keyring/keyring.guards";
 import {
   KIT_RESET_ROUTE,
   KitResetComponent,
@@ -378,7 +385,7 @@ const routes: Routes = [
       },
       {
         path: AuthRoute.SetInitialPassword,
-        canActivate: [authGuard],
+        canActivate: [keyringLandingGuard(true), authGuard],
         component: SetInitialPasswordComponent,
         data: {
           maxWidth: "lg",
@@ -406,7 +413,7 @@ const routes: Routes = [
       },
       {
         path: AuthRoute.Sso,
-        canActivate: [unauthGuardFn()],
+        canActivate: [keyringSsoGuard],
         data: {
           pageTitle: {
             key: "singleSignOn",
@@ -476,8 +483,18 @@ const routes: Routes = [
         } satisfies AnonLayoutWrapperData,
       },
       {
+        path: KEYRING_ROUTE,
+        canActivate: [keyringScreenGuard],
+        component: KeyringUnlockComponent,
+        data: {
+          pageTitle: "Unlock with Krotri Account",
+          pageIcon: LockIcon,
+          showReadonlyHostname: true,
+        } satisfies AnonLayoutWrapperData,
+      },
+      {
         path: "lock",
-        canActivate: [exportOnlyRedirectGuard, lockGuard()],
+        canActivate: [exportOnlyRedirectGuard, keyringLandingGuard(false), lockGuard()],
         children: [
           {
             path: "",

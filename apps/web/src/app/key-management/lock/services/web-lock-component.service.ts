@@ -1,7 +1,8 @@
-import { inject } from "@angular/core";
+import { Injector, inject } from "@angular/core";
 import { combineLatest, defer, map, Observable } from "rxjs";
 
 import { UserDecryptionOptionsServiceAbstraction } from "@bitwarden/auth/common";
+import { KY_BRAND } from "@bitwarden/common/platform/theming/ky-brand";
 import { UserId } from "@bitwarden/common/types/guid";
 import { BiometricsStatus } from "@bitwarden/key-management";
 import {
@@ -10,9 +11,16 @@ import {
   WebAuthnPrfUnlockService,
 } from "@bitwarden/key-management-ui";
 
+import { VaultKeyringService } from "../../../tenancy/keyring/vault-keyring.service";
+
 export class WebLockComponentService implements LockComponentService {
   private readonly userDecryptionOptionsService = inject(UserDecryptionOptionsServiceAbstraction);
   private readonly webAuthnPrfUnlockService = inject(WebAuthnPrfUnlockService);
+  private readonly injector = inject(Injector);
+  private readonly keyring = () => this.injector.get(VaultKeyringService);
+
+  // D6: a fresh Krotri Account sign-in, never a cached key.
+  unlockWithKeyring = KY_BRAND.id === "krotri" ? () => this.keyring().signIn("fresh") : undefined;
 
   constructor() {}
 
@@ -51,8 +59,18 @@ export class WebLockComponentService implements LockComponentService {
         const available = await this.webAuthnPrfUnlockService.isPrfUnlockAvailable(userId);
         return { available };
       }),
+      defer(async () =>
+        KY_BRAND.id === "krotri"
+          ? {
+              enabled:
+                (await this.keyring()
+                  .storedWrap(userId)
+                  .catch(() => null)) !== null,
+            }
+          : undefined,
+      ),
     ]).pipe(
-      map(([userDecryptionOptions, prfUnlockInfo]) => {
+      map(([userDecryptionOptions, prfUnlockInfo, keyring]) => {
         const unlockOpts: UnlockOptions = {
           masterPassword: {
             enabled: userDecryptionOptions.hasMasterPassword,
@@ -67,6 +85,7 @@ export class WebLockComponentService implements LockComponentService {
           prf: {
             enabled: prfUnlockInfo.available,
           },
+          ...(keyring ? { keyring } : {}),
         };
         return unlockOpts;
       }),

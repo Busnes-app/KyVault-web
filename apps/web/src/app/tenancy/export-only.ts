@@ -20,6 +20,7 @@ export const EXPORT_PATH = "/tenancy/export";
 export const EXPORT_ATTACHMENT_PATH =
   /\/tenancy\/export\/attachments\/[A-Za-z0-9-]+\/[A-Za-z0-9-]+$/;
 export const EXPORT_ROUTE = "restricted-export";
+export const KEYRING_BINDING_PATH = "/tenancy/keyring/binding";
 
 /** A KyIdentity `export_only` session: its org is scheduled for deletion (KyVault-backend #11). */
 export function isExportOnlyToken(token: string | null | undefined): boolean {
@@ -48,7 +49,10 @@ export function exportOnlyFetchGate(): FetchMiddleware {
     const token = auth.startsWith("Bearer ") ? auth.slice("Bearer ".length) : null;
     const path = new URL(request.url).pathname;
     const exportRoute =
-      request.method === "GET" && (path.endsWith(EXPORT_PATH) || EXPORT_ATTACHMENT_PATH.test(path));
+      (request.method === "GET" &&
+        (path.endsWith(EXPORT_PATH) || EXPORT_ATTACHMENT_PATH.test(path))) ||
+      // The keyring handoff that opens a keyring-only export (KyVault-backend BindingHeaders).
+      (request.method === "POST" && path.endsWith(KEYRING_BINDING_PATH));
     if (!isExportOnlyToken(token) || exportRoute) {
       return next(request);
     }
@@ -76,7 +80,7 @@ export class ExportOnlySignalRConnectionService extends SignalRConnectionService
   }
 }
 
-async function activeExportOnly(): Promise<boolean> {
+export async function activeExportOnly(): Promise<boolean> {
   const accounts = inject(AccountService);
   const tokens = inject(TokenService);
   const account = await firstValueFrom(accounts.activeAccount$);

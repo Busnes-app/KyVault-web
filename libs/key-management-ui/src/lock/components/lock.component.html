@@ -139,4 +139,22 @@
       (logOut)="logOut()"
     ></bit-master-password-lock>
   }
+
+  @if (unlockOptions.keyring; as keyring) {
+    @if (keyring.enabled) {
+      <button
+        type="button"
+        bitButton
+        buttonType="secondary"
+        block
+        class="tw-mt-3"
+        (click)="unlockWithKeyring()"
+      >
+        Unlock with Krotri Account
+      </button>
+    }
+    <p class="tw-mt-4 tw-mb-0 tw-text-center tw-text-xs tw-text-muted">
+      Code not verified: you're trusting Krotri's server for this page
+    </p>
+  }
 </ng-container>
