@@ -31,6 +31,7 @@ import {
 } from "@bitwarden/common/platform/theming/ky-ui/keyring";
 import { ApiService } from "@bitwarden/common/services/api.service";
 import { UserId } from "@bitwarden/common/types/guid";
+import { DialogService } from "@bitwarden/components";
 import { KeyService } from "@bitwarden/key-management";
 // eslint-disable-next-line no-restricted-imports -- reading the unlocked key in the test
 import { SymmetricCryptoKey } from "@bitwarden/legacy-crypto";
@@ -45,6 +46,7 @@ import {
   KEYRING_ORIGIN,
   KEYRING_STORE,
   PENDING_KEY,
+  NO_WRAP,
   START_KEY,
   STEP_UP_REQUIRED,
   StepUpRequired,
@@ -119,6 +121,8 @@ function backend(token = jwt({ sub: userId })) {
     allowance: true,
     steppedUp: false,
     finishSetup: false,
+    // A server without the keyring routes (e.g. the brand gallery's): Rocket's JSON 404.
+    noRoutes: false,
     initialized: null as Record<string, any> | null,
     calls: [] as { method: string; url: string; headers: string; body: string }[],
   };
@@ -170,6 +174,9 @@ function backend(token = jwt({ sub: userId })) {
       headers: JSON.stringify([...request.headers]),
       body,
     });
+    if (state.noRoutes && path.includes("/tenancy/keyring")) {
+      return reply(404, { error: { code: 404, reason: "Not Found" } });
+    }
     switch (path) {
       case "POST /api/tenancy/keyring/binding": {
         const b = state.binding;
@@ -179,7 +186,7 @@ function backend(token = jwt({ sub: userId })) {
       case "GET /api/tenancy/keyring":
         return state.wrap
           ? reply(200, { ...state.wrap, hasMasterPassword: state.hasMasterPassword })
-          : reply(404);
+          : reply(404, { message: NO_WRAP });
       case "POST /api/tenancy/keyring/initialize": {
         if (state.wrap) {
           return reply(409);
@@ -227,6 +234,8 @@ function setup(token?: string) {
   auth.activeAccountStatus$ = status$;
   const keys = mock<KeyService>();
   const router = mock<Router>();
+  const dialogs = mock<DialogService>();
+  dialogs.openSimpleDialog.mockResolvedValue(false);
   TestBed.configureTestingModule({
     providers: [
       { provide: ApiServiceAbstraction, useValue: server.api },
@@ -236,13 +245,25 @@ function setup(token?: string) {
       { provide: InternalMasterPasswordServiceAbstraction, useValue: masterPassword },
       { provide: AccountCryptographicStateService, useValue: cryptoState },
       { provide: Router, useValue: router },
+      { provide: DialogService, useValue: dialogs },
       { provide: XWING_ADAPTER, useValue: pqAdapter },
       { provide: KEYRING_STORE, useValue: mem.store },
       { provide: KEYRING_ORIGIN, useValue: ORIGIN },
     ],
   });
   const service = TestBed.inject(VaultKeyringService);
-  return { service, server, mem, unlock, unlocked, masterPassword, cryptoState, status$, keys };
+  return {
+    service,
+    server,
+    mem,
+    unlock,
+    unlocked,
+    masterPassword,
+    cryptoState,
+    status$,
+    keys,
+    dialogs,
+  };
 }
 
 const jsonResponse = (body: unknown) =>
@@ -550,6 +571,24 @@ wasm("Vault keyring unlock (real X-Wing WASM, real SDK, real ApiService)", () =>
     const envelope = Uint8Array.from(atob(body.keyringUserKey), (c) => c.charCodeAt(0));
     expect(await openEnvelope(kek, wrapContext(binding, 1), envelope)).toEqual(userKey);
     expect(t.service.hasOptIn(userId)).toBe(false);
+  });
+
+  it("D3: a password unlock offers the keyring once when the account has no wrap", async () => {
+    const t = setup();
+    await t.service.promptAfterPasswordUnlock(userId);
+    expect(t.dialogs.openSimpleDialog).toHaveBeenCalledTimes(1);
+    expect(t.service.isDeclined(userId)).toBe(true);
+    await t.service.promptAfterPasswordUnlock(userId);
+    expect(t.dialogs.openSimpleDialog).toHaveBeenCalledTimes(1);
+  });
+
+  it("a server without the keyring routes: a password unlock offers nothing and the lock shows no keyring", async () => {
+    const t = setup();
+    t.server.state.noRoutes = true;
+    await t.service.promptAfterPasswordUnlock(userId);
+    expect(t.dialogs.openSimpleDialog).not.toHaveBeenCalled();
+    expect(t.service.isDeclined(userId)).toBe(false);
+    await expect(t.service.storedWrap(userId)).rejects.toMatchObject({ statusCode: 404 });
   });
 
   it("D3: without the opt-in a master-password account keeps no key and writes nothing", async () => {

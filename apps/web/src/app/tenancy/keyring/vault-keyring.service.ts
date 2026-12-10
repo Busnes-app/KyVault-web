@@ -101,6 +101,8 @@ const status = (e: unknown) => (e as { statusCode?: number } | null)?.statusCode
 
 /** KyVault-backend's `STEP_UP_REQUIRED` (src/api/core/keyring.rs): the only 403 that means step up. */
 export const STEP_UP_REQUIRED = "Confirm it's you with Krotri Account to continue";
+/** KyVault-backend's 404 for an account with no keyring wrap (`GET /tenancy/keyring`). */
+export const NO_WRAP = "This account has no keyring wrap";
 const needsStepUp = (e: unknown) =>
   status(e) === 403 && (e as { message?: unknown }).message === STEP_UP_REQUIRED;
 
@@ -282,7 +284,9 @@ export class VaultKeyringService {
     try {
       res = await this.api.send("GET", "/tenancy/keyring", null, userId, true);
     } catch (e) {
-      if (status(e) === 404) {
+      // Only the backend's own "no wrap" 404 means none; a server without the keyring routes
+      // (another 404) throws, so nothing is offered and the vault behaves as before.
+      if (status(e) === 404 && (e as { message?: unknown }).message === NO_WRAP) {
         return null;
       }
       throw e;
