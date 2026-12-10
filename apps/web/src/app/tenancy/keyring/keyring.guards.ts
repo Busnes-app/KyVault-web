@@ -24,26 +24,32 @@ export const keyringLandingGuard =
     if (KY_BRAND.id !== "krotri") {
       return true;
     }
+    // Every inject() before the first await: the injection context ends there (NG0203).
     const router = inject(Router);
+    const keyring = inject(VaultKeyringService);
     if (await activeExportOnly()) {
       return router.createUrlTree(["/" + EXPORT_ROUTE]);
     }
-    return always || inject(VaultKeyringService).pending()
-      ? router.createUrlTree(["/" + KEYRING_ROUTE])
-      : true;
+    return always || keyring.pending() ? router.createUrlTree(["/" + KEYRING_ROUTE]) : true;
   };
 
 /** The keyring screen is for a signed-in, locked account. */
 export const keyringScreenGuard: CanActivateFn = async () => {
   const router = inject(Router);
-  const account = await firstValueFrom(inject(AccountService).activeAccount$);
-  if (KY_BRAND.id !== "krotri" || !account) {
+  if (KY_BRAND.id !== "krotri") {
     return router.createUrlTree(["/"]);
   }
-  if (await activeExportOnly()) {
+  const accounts = inject(AccountService);
+  const auth = inject(AuthService);
+  const exportOnly = activeExportOnly(); // Injects too: called before the first await.
+  const account = await firstValueFrom(accounts.activeAccount$);
+  if (!account) {
+    return router.createUrlTree(["/"]);
+  }
+  if (await exportOnly) {
     return router.createUrlTree(["/" + EXPORT_ROUTE]);
   }
-  const status = await firstValueFrom(inject(AuthService).authStatusFor$(account.id));
+  const status = await firstValueFrom(auth.authStatusFor$(account.id));
   return status === AuthenticationStatus.Locked || router.createUrlTree(["/"]);
 };
 
