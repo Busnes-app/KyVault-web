@@ -3,8 +3,10 @@ import { FormControl, FormGroup, ReactiveFormsModule } from "@angular/forms";
 import { firstValueFrom } from "rxjs";
 
 import { UserDecryptionOptionsServiceAbstraction } from "@bitwarden/auth/common";
+import { PolicyService } from "@bitwarden/common/admin-console/abstractions/policy/policy.service.abstraction";
 import { AccountService } from "@bitwarden/common/auth/abstractions/account.service";
 import { InternalMasterPasswordServiceAbstraction } from "@bitwarden/common/key-management/master-password/abstractions/master-password.service.abstraction";
+import { PasswordStrengthServiceAbstraction } from "@bitwarden/common/tools/password-strength";
 import { UserId } from "@bitwarden/common/types/guid";
 import { ButtonModule, FormFieldModule, TypographyModule } from "@bitwarden/components";
 import { KdfConfigService, KeyService } from "@bitwarden/key-management";
@@ -88,6 +90,8 @@ export class KeyringSettingsComponent implements OnInit {
   private readonly masterPassword = inject(InternalMasterPasswordServiceAbstraction);
   private readonly kdfConfigs = inject(KdfConfigService);
   private readonly keys = inject(KeyService);
+  private readonly policies = inject(PolicyService);
+  private readonly strength = inject(PasswordStrengthServiceAbstraction);
   protected readonly view = signal<View>("loading");
   protected readonly busy = signal(false);
   protected readonly stepUp = signal(false);
@@ -142,6 +146,14 @@ export class KeyringSettingsComponent implements OnInit {
       return;
     }
     await this.run(async (userId, email) => {
+      // The server sees only derived data, so the org's master-password policy is checked here,
+      // before any step-up or key derivation (as the stock set-password flow does).
+      const policy = await firstValueFrom(this.policies.masterPasswordPolicyOptions$(userId));
+      const score = this.strength.getPasswordStrength(password, email)?.score;
+      if (policy && !this.policies.evaluateMasterPassword(score, password, policy)) {
+        this.error.set("This password does not meet your organization's password policy.");
+        return;
+      }
       if (this.stepUp()) {
         await this.keyring.stepUp(userId);
       }
