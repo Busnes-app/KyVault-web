@@ -294,16 +294,19 @@ export class VaultKeyringService {
       await wipeSeed(this.store, keyringPk);
       return null;
     }
-    const record = await consumeHandoff({
+    if (binding === null) {
+      await wipeSeed(this.store, keyringPk);
+      throw new KeyringError("binding_expired");
+    }
+    const { kek } = await consumeHandoff({
       fragment: row?.fragment ?? null,
       binding,
       expected: keyringExpected(this.origin),
       adapter: this.adapter,
       store: this.store,
+      persistKek: false,
     });
-    // Used now and never read back from IndexedDB (D6).
-    await clearCachedKek(this.store);
-    return { kek: record.kek, binding: binding as VaultBinding };
+    return { kek, binding };
   }
 
   async storedWrap(userId: UserId): Promise<StoredWrap | null> {

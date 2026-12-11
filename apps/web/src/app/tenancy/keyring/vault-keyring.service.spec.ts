@@ -445,11 +445,21 @@ wasm("Vault keyring unlock (real X-Wing WASM, real SDK, real ApiService)", () =>
     expect(sessionStorage.getItem(PENDING_KEY)).toBeNull();
   });
 
-  it("test 2: the KEK the handoff yields is non-extractable", async () => {
+  it("opens a non-extractable KEK without touching its cache, even if deletion is unavailable", async () => {
     const t = setup();
+    const putKek = jest.spyOn(t.mem.store, "putKek");
+    const deleteKek = jest
+      .spyOn(t.mem.store, "deleteKek")
+      .mockRejectedValue(new Error("Unavailable"));
     await signInThrough(t, crypto.getRandomValues(new Uint8Array(32)));
-    const opened = await t.service.openHandoff(userId);
-    expect(opened!.kek.extractable).toBe(false);
+
+    await expect(t.service.openHandoff(userId)).resolves.toMatchObject({
+      kek: { extractable: false },
+    });
+    expect(putKek).not.toHaveBeenCalled();
+    expect(deleteKek).not.toHaveBeenCalled();
+    expect(await t.mem.store.getKek()).toBeUndefined();
+    expect(t.mem.seeds.size).toBe(0);
   });
 
   it("test 3: a foreign authorize origin or a foreign keyring_pk aborts the start", async () => {

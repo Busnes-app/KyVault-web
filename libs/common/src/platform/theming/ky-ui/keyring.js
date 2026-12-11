@@ -139,10 +139,10 @@ export function handoffTranscript(binding, { kh_kv: keyVersion, kh_rv: keyringVe
 
 const BINDING_FIELDS = ['issuer', 'org_id', 'user_id', 'client_id', 'redirect_uri', 'code', 'keyring_pk'];
 
-// Opens the handoff and caches the subkey as a non-extractable CryptoKey. `binding` is the body of
-// the claimed `POST …/keyring-binding` (null means it answered 404); `expected` is the app's own
-// `{issuer, clientId, redirectUri}`, never read from the URL. Throws KeyringError.
-export async function consumeHandoff({ fragment, binding, expected, adapter, store, now = Date.now }) {
+// Opens the handoff as a non-extractable CryptoKey. Apps that require a fresh sign-in on lock
+// must set `persistKek: false`; the seed is still consumed in either mode.
+// `expected` is the app's own `{issuer, clientId, redirectUri}`, never read from the URL.
+export async function consumeHandoff({ fragment, binding, expected, adapter, store, persistKek = true, now = Date.now }) {
   if (!binding) fail('binding_expired'); // the caller wipes its seed: wipeSeed(store, keyringPk)
   let seed = null;
   try {
@@ -168,10 +168,12 @@ export async function consumeHandoff({ fragment, binding, expected, adapter, sto
       if (!(subkey instanceof Uint8Array) || subkey.length !== 32) fail('decrypt_failed');
       const kek = await crypto.subtle.importKey('raw', subkey, 'HKDF', false, ['deriveKey', 'deriveBits']);
       const record = { scope: [binding.issuer, binding.org_id, binding.user_id, binding.client_id], keyring_version: fragment.kh_rv, key_version: keyVersion, kek, cachedAt: now() };
-      try {
-        await store.putKek(record);
-      } catch {
-        fail('storage_unavailable');
+      if (persistKek) {
+        try {
+          await store.putKek(record);
+        } catch {
+          fail('storage_unavailable');
+        }
       }
       return record;
     } finally {
