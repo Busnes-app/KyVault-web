@@ -917,7 +917,13 @@ export class CipherService implements CipherServiceAbstraction {
     }
 
     const encrypted = await this.encrypt(cipherView, userId);
-    const updatedCipher = await this.updateWithServerLegacy(encrypted, orgAdmin);
+    // Normal edits of items that already have a cipher key never change attachment keys or names.
+    // Re-encrypting them produces fresh IVs that hosted servers refuse outside key rotation.
+    const updatedCipher = await this.updateWithServerLegacy(
+      encrypted,
+      orgAdmin,
+      cipherView.key != null,
+    );
     const updatedCipherView = await this.decrypt(updatedCipher, userId);
     return updatedCipherView;
   }
@@ -943,16 +949,28 @@ export class CipherService implements CipherServiceAbstraction {
     return resultCipherView;
   }
 
-  async updateWithServerLegacy(context: EncryptionContext, orgAdmin?: boolean): Promise<Cipher> {
+  async updateWithServerLegacy(
+    context: EncryptionContext,
+    orgAdmin?: boolean,
+    omitAttachments = false,
+  ): Promise<Cipher> {
     const { cipher } = context;
     let response: CipherResponse;
     if (orgAdmin) {
       const request = new CipherRequest(context);
+      if (omitAttachments) {
+        delete request.attachments;
+        delete request.attachments2;
+      }
       response = await this.apiService.putCipherAdmin(cipher.id, request);
       const data = new CipherData(response, cipher.collectionIds);
       return new Cipher(data, cipher.localData);
     } else if (cipher.edit) {
       const request = new CipherRequest(context);
+      if (omitAttachments) {
+        delete request.attachments;
+        delete request.attachments2;
+      }
       response = await this.apiService.putCipher(cipher.id, request);
     } else {
       const request = new CipherPartialRequest(cipher);

@@ -514,6 +514,47 @@ describe("Cipher Service", () => {
       );
     });
 
+    it("omits re-encrypted attachment metadata on normal edits when the cipher already has a key", async () => {
+      configService.getFeatureFlag$
+        .calledWith(FeatureFlag.PM27632_SdkCipherCrudOperations)
+        .mockReturnValue(of(false));
+      encryptionContext.cipher.edit = true;
+      const spy = jest
+        .spyOn(apiService, "putCipher")
+        .mockImplementation(() => Promise.resolve<any>(encryptionContext.cipher.toCipherData()));
+      const cipherView = new CipherView(encryptionContext.cipher);
+      cipherView.key = makeSymmetricCryptoKey(64);
+
+      await cipherService.updateWithServer(cipherView, userId);
+
+      expect(spy).toHaveBeenCalledTimes(1);
+      const sentRequest = spy.mock.calls[0][1];
+      expect(sentRequest.attachments).toBeUndefined();
+      expect(sentRequest.attachments2).toBeUndefined();
+    });
+
+    it("omits re-encrypted attachment metadata on admin edits when the cipher already has a key", async () => {
+      configService.getFeatureFlag$
+        .calledWith(FeatureFlag.PM27632_SdkCipherCrudOperations)
+        .mockReturnValue(of(false));
+      const testCipher = new Cipher(cipherData);
+      testCipher.organizationId = orgId;
+      const testContext = { cipher: testCipher, encryptedFor: userId };
+      jest.spyOn(cipherService, "encrypt").mockResolvedValue(testContext);
+      const spy = jest
+        .spyOn(apiService, "putCipherAdmin")
+        .mockImplementation(() => Promise.resolve<any>(testCipher.toCipherData()));
+      const cipherView = new CipherView(testCipher);
+      cipherView.key = makeSymmetricCryptoKey(64);
+
+      await cipherService.updateWithServer(cipherView, userId, undefined, true);
+
+      expect(spy).toHaveBeenCalledTimes(1);
+      const sentRequest = spy.mock.calls[0][1];
+      expect(sentRequest.attachments).toBeUndefined();
+      expect(sentRequest.attachments2).toBeUndefined();
+    });
+
     it("should call apiService.putPartialCipher when orgAdmin, and edit are false", async () => {
       configService.getFeatureFlag
         .calledWith(FeatureFlag.PM27632_SdkCipherCrudOperations)
