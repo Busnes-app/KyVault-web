@@ -916,13 +916,24 @@ export class CipherService implements CipherServiceAbstraction {
       return await this.updateWithServerUsingSdk(cipherView, userId, originalCipherView, orgAdmin);
     }
 
+    const existingCipher =
+      cipherView.id != null && cipherView.key != null
+        ? await this.get(cipherView.id, userId)
+        : null;
+    const preservedKey =
+      existingCipher?.key != null &&
+      (existingCipher.organizationId ?? null) === (cipherView.organizationId ?? null)
+        ? existingCipher.key.encryptedString
+        : undefined;
     const encrypted = await this.encrypt(cipherView, userId);
-    // Normal edits of items that already have a cipher key never change attachment keys or names.
-    // Re-encrypting them produces fresh IVs that hosted servers refuse outside key rotation.
+    // Normal edits of items that already have a cipher key never change the item key or
+    // attachment keys or names. Re-encrypting them produces fresh IVs that hosted servers refuse
+    // outside key rotation.
     const updatedCipher = await this.updateWithServerLegacy(
       encrypted,
       orgAdmin,
       cipherView.key != null,
+      preservedKey,
     );
     const updatedCipherView = await this.decrypt(updatedCipher, userId);
     return updatedCipherView;
@@ -953,6 +964,7 @@ export class CipherService implements CipherServiceAbstraction {
     context: EncryptionContext,
     orgAdmin?: boolean,
     omitAttachments = false,
+    preservedKey?: string,
   ): Promise<Cipher> {
     const { cipher } = context;
     let response: CipherResponse;
@@ -962,6 +974,9 @@ export class CipherService implements CipherServiceAbstraction {
         delete request.attachments;
         delete request.attachments2;
       }
+      if (preservedKey != null) {
+        request.key = preservedKey;
+      }
       response = await this.apiService.putCipherAdmin(cipher.id, request);
       const data = new CipherData(response, cipher.collectionIds);
       return new Cipher(data, cipher.localData);
@@ -970,6 +985,9 @@ export class CipherService implements CipherServiceAbstraction {
       if (omitAttachments) {
         delete request.attachments;
         delete request.attachments2;
+      }
+      if (preservedKey != null) {
+        request.key = preservedKey;
       }
       response = await this.apiService.putCipher(cipher.id, request);
     } else {
