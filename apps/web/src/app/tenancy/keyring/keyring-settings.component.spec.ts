@@ -19,6 +19,7 @@ const userId = "user-1" as UserId;
 
 /** The protected members the template uses. */
 type Internals = {
+  stepUp: { set(v: boolean): void };
   form: { setValue(v: { password: string; confirm: string; hint: string }): void };
   setPassword(): Promise<void>;
   error(): string;
@@ -109,5 +110,19 @@ describe("KeyringSettingsComponent set master password", () => {
     expect(keyring.setMasterPassword).not.toHaveBeenCalled();
     await submit("longer-pass-12");
     expect(keyring.setMasterPassword).toHaveBeenCalledTimes(1);
+  });
+
+  it("opens the step-up popup within the click, with no await before it", async () => {
+    await setUp(strict);
+    const c = component as unknown as Internals;
+    c.stepUp.set(true);
+    c.form.setValue({
+      password: "correct-horse-battery-staple-Zebra-91",
+      confirm: "correct-horse-battery-staple-Zebra-91",
+      hint: "",
+    });
+    const done = c.setPassword();
+    expect(keyring.stepUp).toHaveBeenCalledTimes(1); // synchronously, before any microtask
+    await done;
   });
 });

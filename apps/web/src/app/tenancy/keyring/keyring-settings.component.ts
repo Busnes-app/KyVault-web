@@ -4,6 +4,7 @@ import { firstValueFrom } from "rxjs";
 
 import { UserDecryptionOptionsServiceAbstraction } from "@bitwarden/auth/common";
 import { PolicyService } from "@bitwarden/common/admin-console/abstractions/policy/policy.service.abstraction";
+import { MasterPasswordPolicyOptions } from "@bitwarden/common/admin-console/models/domain/master-password-policy-options";
 import { AccountService } from "@bitwarden/common/auth/abstractions/account.service";
 import { InternalMasterPasswordServiceAbstraction } from "@bitwarden/common/key-management/master-password/abstractions/master-password.service.abstraction";
 import { PasswordStrengthServiceAbstraction } from "@bitwarden/common/tools/password-strength";
@@ -103,6 +104,8 @@ export class KeyringSettingsComponent implements OnInit {
     hint: new FormControl("", { nonNullable: true }),
   });
   private readonly account = signal<{ id: UserId; email: string } | undefined>(undefined);
+  /** The org's master-password policy, loaded before the form shows. */
+  private readonly policy = signal<MasterPasswordPolicyOptions | undefined>(undefined);
 
   async ngOnInit(): Promise<void> {
     const account = await firstValueFrom(this.accounts.activeAccount$);
@@ -113,6 +116,7 @@ export class KeyringSettingsComponent implements OnInit {
     try {
       const wrap = await this.keyring.storedWrap(account.id);
       const password = await firstValueFrom(this.decryption.hasMasterPasswordById$(account.id));
+      this.policy.set(await firstValueFrom(this.policies.masterPasswordPolicyOptions$(account.id)));
       this.view.set(password ? (wrap ? "both" : "passwordOnly") : "keyringOnly");
     } catch {
       this.view.set("unavailable");
@@ -145,15 +149,16 @@ export class KeyringSettingsComponent implements OnInit {
       this.error.set("Enter the same password twice, at least 12 characters.");
       return;
     }
+    // The server sees only derived data, so the org's master-password policy is checked here,
+    // before any step-up or key derivation (as the stock set-password flow does). It runs
+    // synchronously: the step-up popup below must still open within this click.
+    const score = this.strength.getPasswordStrength(password, this.account()?.email ?? "")?.score;
+    const policy = this.policy();
+    if (policy && !this.policies.evaluateMasterPassword(score, password, policy)) {
+      this.error.set("This password does not meet your organization's password policy.");
+      return;
+    }
     await this.run(async (userId, email) => {
-      // The server sees only derived data, so the org's master-password policy is checked here,
-      // before any step-up or key derivation (as the stock set-password flow does).
-      const policy = await firstValueFrom(this.policies.masterPasswordPolicyOptions$(userId));
-      const score = this.strength.getPasswordStrength(password, email)?.score;
-      if (policy && !this.policies.evaluateMasterPassword(score, password, policy)) {
-        this.error.set("This password does not meet your organization's password policy.");
-        return;
-      }
       if (this.stepUp()) {
         await this.keyring.stepUp(userId);
       }

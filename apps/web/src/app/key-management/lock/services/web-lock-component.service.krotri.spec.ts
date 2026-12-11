@@ -20,7 +20,7 @@ describe("WebLockComponentService (Krotri keyring)", () => {
   const userId = "user-id" as UserId;
   const storedWrap = jest.fn();
 
-  async function keyringOption(hasMasterPassword: boolean) {
+  function unlockOptions$(hasMasterPassword: boolean) {
     const decryption = mock<UserDecryptionOptionsServiceAbstraction>();
     decryption.userDecryptionOptionsById$.mockReturnValue(of({ hasMasterPassword } as any));
     const prf = mock<WebAuthnPrfUnlockService>();
@@ -34,8 +34,11 @@ describe("WebLockComponentService (Krotri keyring)", () => {
         { provide: VaultKeyringService, useValue: { storedWrap } },
       ],
     });
-    const service = TestBed.inject(WebLockComponentService);
-    return (await firstValueFrom(service.getAvailableUnlockOptions$(userId)))?.keyring;
+    return TestBed.inject(WebLockComponentService).getAvailableUnlockOptions$(userId);
+  }
+
+  async function keyringOption(hasMasterPassword: boolean) {
+    return (await firstValueFrom(unlockOptions$(hasMasterPassword)))?.keyring;
   }
 
   it("offers the keyring when the account has a wrap", async () => {
@@ -56,5 +59,19 @@ describe("WebLockComponentService (Krotri keyring)", () => {
   it("leaves a master-password account on its password when the lookup fails", async () => {
     storedWrap.mockRejectedValue(new TypeError("Failed to fetch"));
     expect(await keyringOption(true)).toEqual({ enabled: false });
+  });
+
+  it("does not hold the master password back while the lookup stalls", async () => {
+    jest.useFakeTimers();
+    try {
+      storedWrap.mockReturnValue(new Promise(() => {}));
+      const options = firstValueFrom(unlockOptions$(true));
+      await jest.advanceTimersByTimeAsync(5000);
+      const got = await options;
+      expect(got?.masterPassword.enabled).toBe(true);
+      expect(got?.keyring).toEqual({ enabled: false });
+    } finally {
+      jest.useRealTimers();
+    }
   });
 });

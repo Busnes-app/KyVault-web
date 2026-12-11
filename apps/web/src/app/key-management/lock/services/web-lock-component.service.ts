@@ -13,6 +13,9 @@ import {
 
 import { VaultKeyringService } from "../../../tenancy/keyring/vault-keyring.service";
 
+/** How long the lock screen waits for the keyring wrap lookup before treating it as unknown. */
+const WRAP_LOOKUP_MS = 5000;
+
 export class WebLockComponentService implements LockComponentService {
   private readonly userDecryptionOptionsService = inject(UserDecryptionOptionsServiceAbstraction);
   private readonly webAuthnPrfUnlockService = inject(WebAuthnPrfUnlockService);
@@ -52,6 +55,26 @@ export class WebLockComponentService implements LockComponentService {
     );
   }
 
+  private async wrapState(userId: UserId): Promise<boolean | "unknown"> {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const stalled = new Promise<"unknown">((resolve) => {
+      timer = setTimeout(() => resolve("unknown"), WRAP_LOOKUP_MS);
+    });
+    try {
+      return await Promise.race([
+        this.keyring()
+          .storedWrap(userId)
+          .then(
+            (wrap) => wrap !== null,
+            () => "unknown" as const,
+          ),
+        stalled,
+      ]);
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
   getAvailableUnlockOptions$(userId: UserId): Observable<UnlockOptions | null> {
     return combineLatest([
       this.userDecryptionOptionsService.userDecryptionOptionsById$(userId),
@@ -59,16 +82,10 @@ export class WebLockComponentService implements LockComponentService {
         const available = await this.webAuthnPrfUnlockService.isPrfUnlockAvailable(userId);
         return { available };
       }),
-      // Krotri: whether the account has a keyring wrap, or "unknown" when the lookup failed.
+      // Krotri: whether the account has a keyring wrap, or "unknown" when the lookup failed or
+      // stalled, so a stalled connection never holds back the local unlock methods.
       defer(async (): Promise<boolean | "unknown" | undefined> =>
-        KY_BRAND.id === "krotri"
-          ? this.keyring()
-              .storedWrap(userId)
-              .then(
-                (wrap) => wrap !== null,
-                () => "unknown" as const,
-              )
-          : undefined,
+        KY_BRAND.id === "krotri" ? this.wrapState(userId) : undefined,
       ),
     ]).pipe(
       map(([userDecryptionOptions, prfUnlockInfo, wrap]) => {
