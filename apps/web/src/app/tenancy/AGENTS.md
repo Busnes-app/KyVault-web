@@ -19,6 +19,8 @@ Tenant status, feature visibility, user-owned Personal Recovery Kits and the exp
 - An `export_only` access token (org `deletion_scheduled`, KyVault-backend #11) reaches only `GET /api/tenancy/export`; the server 403s everything else and the client logs out on an authenticated 403. `exportOnlyFetchGate` refuses every other authenticated request in the browser, `ExportOnlySignalRConnectionService` opens no hub, and the lock route sends the session to `/restricted-export`. The vault never unlocks: no sync, no notifications, no tenancy status.
 - The export screen unwraps the user key with the master password locally (SDK `PureCrypto`), offers the server's ciphertext unchanged first, and builds the stock unencrypted JSON export only after the stock plaintext warning, with a throwaway SDK client that has no token and no state. It sends nothing back. It wipes the key buffer on sign-out, on destruction and when the configured vault timeout (15 minutes when not a number) runs out, counted from unlock, because the global vault timeout never sees this locked account.
 
+- Hosted permanent delete, attachment delete and purge answer `400 { kyStepUp: { challenge } }` (KyVault-backend `src/api/core/step_up.rs`). `stepUpFetchMiddleware` shows the confirmation dialog, opens KyIdentity in a popup from the accept click (`POST /accounts/step-up/start`), waits for the callback page's `ky-step-up` meta, and replays the unchanged request once with `X-Ky-Step-Up`. Dialog copy is in `locales/en` (`kyStepUp*`) and names no provider (hosted calls KyIdentity "Krotri Account"). Never a 403 (that signs the client out); single-tenant servers never send `kyStepUp`.
+
 # Work Guidance
 
 - Reuse Bitwarden form controls, buttons and typography with existing Ky theme tokens.
