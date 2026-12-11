@@ -809,36 +809,40 @@ wasm("Vault keyring unlock (real X-Wing WASM, real SDK, real ApiService)", () =>
     expect(t.dialogs.openSimpleDialog).not.toHaveBeenCalled();
   });
 
-  it("test 15: an export-only session claims its binding and opens keyringUserKey in the browser", async () => {
-    const t = setup(jwt({ sub: userId, export_only: true }));
-    t.server.api.addMiddleware(exportOnlyFetchGate());
-    const subkey = crypto.getRandomValues(new Uint8Array(32));
-    // KyIdentity always marks an export-only handoff undelivered: only fragment + binding count.
-    const { binding } = await signInThrough(t, subkey, { allowance: false, delivered: false });
-    const data = restrictedExportFixture();
-    const kek = await crypto.subtle.importKey("raw", subkey, "HKDF", false, ["deriveKey"]);
-    // The fixture's user key, as the account's keyring wrap.
-    const userKey = (await import("../restricted-export")).unlockRestrictedExport(
-      data,
-      "correct horse battery staple",
-    );
-    const envelope = await sealEnvelope(kek, wrapContext(binding, 1), userKey);
+  it.each([false, true])(
+    "test 15: an export-only session claims its binding and opens keyringUserKey in the browser (delivered=%s)",
+    async (delivered) => {
+      const t = setup(jwt({ sub: userId, export_only: true }));
+      t.server.api.addMiddleware(exportOnlyFetchGate());
+      const subkey = crypto.getRandomValues(new Uint8Array(32));
+      // KyIdentity may send either delivered=false or delivered=true for export-only handoffs:
+      // only fragment + binding count, and allowance stays false.
+      const { binding } = await signInThrough(t, subkey, { allowance: false, delivered });
+      const data = restrictedExportFixture();
+      const kek = await crypto.subtle.importKey("raw", subkey, "HKDF", false, ["deriveKey"]);
+      // The fixture's user key, as the account's keyring wrap.
+      const userKey = (await import("../restricted-export")).unlockRestrictedExport(
+        data,
+        "correct horse battery staple",
+      );
+      const envelope = await sealEnvelope(kek, wrapContext(binding, 1), userKey);
 
-    const opened = await t.service.openHandoff(userId);
-    const key = await openEnvelope(opened!.kek, wrapContext(opened!.binding, 1), envelope);
-    const client = newSdkClient();
-    try {
-      const { json } = await decryptRestrictedExport(data, key, client);
-      expect(JSON.parse(json).items.map((i: { name: string }) => i.name)).toContain("Bank");
-    } finally {
-      client.free();
-    }
-    // The gate let the claim through; that session still can't call anything else.
-    expect(t.server.state.calls.map((c) => `${c.method} ${new URL(c.url).pathname}`)).toEqual([
-      "POST /api/tenancy/keyring/binding",
-    ]);
-    await expect(
-      t.server.api.send("POST", "/tenancy/keyring/initialize", {}, userId, false),
-    ).rejects.toMatchObject({ statusCode: 423 });
-  });
+      const opened = await t.service.openHandoff(userId);
+      const key = await openEnvelope(opened!.kek, wrapContext(opened!.binding, 1), envelope);
+      const client = newSdkClient();
+      try {
+        const { json } = await decryptRestrictedExport(data, key, client);
+        expect(JSON.parse(json).items.map((i: { name: string }) => i.name)).toContain("Bank");
+      } finally {
+        client.free();
+      }
+      // The gate let the claim through; that session still can't call anything else.
+      expect(t.server.state.calls.map((c) => `${c.method} ${new URL(c.url).pathname}`)).toEqual([
+        "POST /api/tenancy/keyring/binding",
+      ]);
+      await expect(
+        t.server.api.send("POST", "/tenancy/keyring/initialize", {}, userId, false),
+      ).rejects.toMatchObject({ statusCode: 423 });
+    },
+  );
 });
