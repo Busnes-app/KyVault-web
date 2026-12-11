@@ -155,6 +155,16 @@ describe("AuthGuard", () => {
           await router.navigate(["guarded-route"]);
           expect(router.url).toContain("/set-initial-password");
         });
+
+        it(`should not exempt query or fragment data containing set-initial-password for ForceSetPasswordReason.${ForceSetPasswordReason[reason]}`, async () => {
+          const { router } = setup(AuthenticationStatus.Unlocked, reason, false);
+
+          await router.navigate(["guarded-route"], {
+            queryParams: { next: "set-initial-password" },
+            fragment: "set-initial-password",
+          });
+          expect(router.url).toBe("/set-initial-password");
+        });
       });
     });
 

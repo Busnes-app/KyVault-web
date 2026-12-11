@@ -507,6 +507,8 @@ wasm("Vault keyring unlock (real X-Wing WASM, real SDK, real ApiService)", () =>
       const harness = await RouterTestingHarness.create();
       await harness.navigateByUrl("/vault");
       expect(TestBed.inject(Router).url).toBe("/set-initial-password");
+      await harness.navigateByUrl("/vault?next=set-initial-password#set-initial-password");
+      expect(TestBed.inject(Router).url).toBe("/set-initial-password");
     },
   );
 
