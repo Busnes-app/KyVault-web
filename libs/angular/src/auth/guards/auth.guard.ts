@@ -50,9 +50,8 @@ export const authGuard: CanActivateFn = async (
     return router.createUrlTree(["/set-initial-password"]);
   }
 
-  // TDE Offboarding on untrusted device
+  // TDE Offboarding on untrusted device (locked or unlocked, e.g. after keyring unlock)
   if (
-    authStatus === AuthenticationStatus.Locked &&
     forceSetPasswordReason === ForceSetPasswordReason.TdeOffboardingUntrustedDevice &&
     !routerState.url.includes("set-initial-password")
   ) {

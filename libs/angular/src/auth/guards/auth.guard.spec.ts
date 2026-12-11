@@ -144,6 +144,7 @@ describe("AuthGuard", () => {
     const tests = [
       ForceSetPasswordReason.TdeUserWithoutPasswordHasPasswordResetPermission,
       ForceSetPasswordReason.TdeOffboarding,
+      ForceSetPasswordReason.TdeOffboardingUntrustedDevice,
     ];
 
     describe("given user attempts to navigate to an auth guarded route", () => {

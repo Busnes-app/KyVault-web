@@ -2,11 +2,14 @@ import { webcrypto } from "crypto";
 import { existsSync, readFileSync } from "fs";
 import { join } from "path";
 
+import { ChangeDetectionStrategy, Component } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
-import { Router } from "@angular/router";
+import { Router, provideRouter } from "@angular/router";
+import { RouterTestingHarness } from "@angular/router/testing";
 import { mock } from "jest-mock-extended";
 import { BehaviorSubject, Subject, of } from "rxjs";
 
+import { authGuard } from "@bitwarden/angular/auth/guards";
 import { InternalUserDecryptionOptionsServiceAbstraction } from "@bitwarden/auth/common";
 import { ApiService as ApiServiceAbstraction } from "@bitwarden/common/abstractions/api.service";
 import { AccountService } from "@bitwarden/common/auth/abstractions/account.service";
@@ -16,11 +19,16 @@ import { AuthenticationStatus } from "@bitwarden/common/auth/enums/authenticatio
 import { ForceSetPasswordReason } from "@bitwarden/common/auth/models/domain/force-set-password-reason";
 import { DeviceType } from "@bitwarden/common/enums";
 import { AccountCryptographicStateService } from "@bitwarden/common/key-management/account-cryptography/account-cryptographic-state.service";
-import { InternalMasterPasswordServiceAbstraction } from "@bitwarden/common/key-management/master-password/abstractions/master-password.service.abstraction";
+import { KeyConnectorService } from "@bitwarden/common/key-management/key-connector/abstractions/key-connector.service";
+import {
+  InternalMasterPasswordServiceAbstraction,
+  MasterPasswordServiceAbstraction,
+} from "@bitwarden/common/key-management/master-password/abstractions/master-password.service.abstraction";
 import {
   Environment,
   EnvironmentService,
 } from "@bitwarden/common/platform/abstractions/environment.service";
+import { MessagingService } from "@bitwarden/common/platform/abstractions/messaging.service";
 import { PlatformUtilsService } from "@bitwarden/common/platform/abstractions/platform-utils.service";
 import {
   encodeBytes,
@@ -43,6 +51,7 @@ import { exportOnlyFetchGate } from "../export-only";
 import { decryptRestrictedExport } from "../restricted-export";
 import { newSdkClient, restrictedExportFixture } from "../restricted-export.spec-util";
 
+import { KEYRING_ROUTE, keyringLandingGuard } from "./keyring.guards";
 import {
   KEYRING_ORIGIN,
   KEYRING_STORE,
@@ -55,6 +64,9 @@ import {
   XWING_ADAPTER,
   wrapContext,
 } from "./vault-keyring.service";
+
+@Component({ template: "", changeDetection: ChangeDetectionStrategy.OnPush })
+class BlankComponent {}
 
 const userId = "c7312a46-17c4-4a8c-965b-123456789abc" as UserId;
 const ORIGIN = "https://vault.test.krotri";
@@ -415,6 +427,86 @@ wasm("Vault keyring unlock (real X-Wing WASM, real SDK, real ApiService)", () =>
 
       expect(t.unlocked.key).toBeDefined();
       expect(t.masterPassword.setForceSetPasswordReason).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each([
+    ForceSetPasswordReason.TdeOffboarding,
+    ForceSetPasswordReason.TdeOffboardingUntrustedDevice,
+  ])(
+    "unlocking an existing wrap with %s redirects /vault to /set-initial-password through authGuard",
+    async (reason) => {
+      const server = backend();
+      const mem = memoryStore();
+      const status$ = new BehaviorSubject(AuthenticationStatus.Locked);
+      const auth = mock<AuthService>();
+      auth.activeAccountStatus$ = status$;
+      auth.getAuthStatus.mockImplementation(async () => status$.value);
+      const unlock = mock<UnlockService>();
+      unlock.unlocked$ = new Subject();
+      unlock.unlockWithDecryptedUserKey.mockImplementation(async () => {
+        status$.next(AuthenticationStatus.Unlocked);
+      });
+      const reason$ = new BehaviorSubject(reason);
+      const masterPassword = mock<InternalMasterPasswordServiceAbstraction>();
+      masterPassword.forceSetPasswordReason$.mockReturnValue(reason$);
+      masterPassword.setForceSetPasswordReason.mockImplementation(async (next) => {
+        reason$.next(next);
+      });
+      const accounts = mock<AccountService>();
+      accounts.activeAccount$ = of({ id: userId } as never);
+      const tokens = mock<TokenService>();
+      tokens.getAccessToken.mockResolvedValue(jwt({ sub: userId }));
+      const keyConnector = mock<KeyConnectorService>();
+      keyConnector.convertAccountRequired$ = of(false);
+      TestBed.configureTestingModule({
+        providers: [
+          { provide: ApiServiceAbstraction, useValue: server.api },
+          { provide: AccountService, useValue: accounts },
+          { provide: TokenService, useValue: tokens },
+          { provide: AuthService, useValue: auth },
+          { provide: KeyService, useValue: mock<KeyService>() },
+          { provide: UnlockService, useValue: unlock },
+          { provide: InternalMasterPasswordServiceAbstraction, useValue: masterPassword },
+          { provide: MasterPasswordServiceAbstraction, useValue: masterPassword },
+          { provide: AccountCryptographicStateService, useValue: mock() },
+          { provide: KeyConnectorService, useValue: keyConnector },
+          { provide: MessagingService, useValue: mock<MessagingService>() },
+          { provide: DialogService, useValue: mock<DialogService>() },
+          { provide: InternalUserDecryptionOptionsServiceAbstraction, useValue: mock() },
+          { provide: XWING_ADAPTER, useValue: pqAdapter },
+          { provide: KEYRING_STORE, useValue: mem.store },
+          { provide: KEYRING_ORIGIN, useValue: ORIGIN },
+          provideRouter([
+            { path: "vault", component: BlankComponent, canActivate: [authGuard] },
+            {
+              path: "set-initial-password",
+              component: BlankComponent,
+              canActivate: [keyringLandingGuard(true), authGuard],
+            },
+            { path: KEYRING_ROUTE, component: BlankComponent },
+            { path: "lock", component: BlankComponent },
+          ]),
+        ],
+      });
+      const service = TestBed.inject(VaultKeyringService);
+      const subkey = crypto.getRandomValues(new Uint8Array(32));
+      const { binding } = await signInThrough({ service, server, mem } as never, subkey);
+      const kek = await crypto.subtle.importKey("raw", subkey, "HKDF", false, ["deriveKey"]);
+      const env = await sealEnvelope(
+        kek,
+        wrapContext(binding, 1),
+        PureCrypto.make_user_key_aes256_cbc_hmac(),
+      );
+      server.state.wrap = { keyringUserKey: btoa(String.fromCharCode(...env)), keyVersion: 1 };
+
+      await expect(service.land(userId, false)).resolves.toEqual({ kind: "unlocked" });
+      expect(status$.value).toBe(AuthenticationStatus.Unlocked);
+      expect(reason$.value).toBe(reason);
+
+      const harness = await RouterTestingHarness.create();
+      await harness.navigateByUrl("/vault");
+      expect(TestBed.inject(Router).url).toBe("/set-initial-password");
     },
   );
 
