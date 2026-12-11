@@ -9,6 +9,8 @@ import { AccountService } from "@bitwarden/common/auth/abstractions/account.serv
 import { AuthService } from "@bitwarden/common/auth/abstractions/auth.service";
 import { TokenService } from "@bitwarden/common/auth/abstractions/token.service";
 import { AuthenticationStatus } from "@bitwarden/common/auth/enums/authentication-status";
+import { ForceSetPasswordReason } from "@bitwarden/common/auth/models/domain/force-set-password-reason";
+import { MasterPasswordServiceAbstraction } from "@bitwarden/common/key-management/master-password/abstractions/master-password.service.abstraction";
 import { UserId } from "@bitwarden/common/types/guid";
 
 import { EXPORT_ROUTE, exportOnlyRedirectGuard } from "../export-only";
@@ -32,7 +34,13 @@ const jwt = (claims: object) =>
 // async bodies must take every dependency before the first await (else NG0203).
 async function navigate(
   url: string,
-  { pending = false, optIn = false, exportOnly = false, status = AuthenticationStatus.Locked } = {},
+  {
+    pending = false,
+    optIn = false,
+    exportOnly = false,
+    status = AuthenticationStatus.Locked,
+    reason = ForceSetPasswordReason.None,
+  } = {},
 ) {
   const accounts = mock<AccountService>();
   accounts.activeAccount$ = of({ id: userId } as never);
@@ -40,6 +48,8 @@ async function navigate(
   tokens.getAccessToken.mockResolvedValue(jwt({ sub: userId, export_only: exportOnly }));
   const auth = mock<AuthService>();
   auth.authStatusFor$.mockReturnValue(of(status));
+  const masterPassword = mock<MasterPasswordServiceAbstraction>();
+  masterPassword.forceSetPasswordReason$.mockReturnValue(of(reason));
   const keyring = mock<VaultKeyringService>();
   keyring.pending.mockReturnValue(pending || optIn);
   keyring.pendingOptIn.mockReturnValue(optIn);
@@ -49,6 +59,7 @@ async function navigate(
       { provide: TokenService, useValue: tokens },
       { provide: AuthService, useValue: auth },
       { provide: VaultKeyringService, useValue: keyring },
+      { provide: MasterPasswordServiceAbstraction, useValue: masterPassword },
       provideRouter([
         { path: "", component: BlankComponent },
         {
@@ -58,6 +69,11 @@ async function navigate(
         },
         { path: KEYRING_ROUTE, component: BlankComponent, canActivate: [keyringScreenGuard] },
         { path: EXPORT_ROUTE, component: BlankComponent },
+        {
+          path: "set-initial-password",
+          component: BlankComponent,
+          canActivate: [keyringLandingGuard(true)],
+        },
       ]),
     ],
   });
@@ -97,5 +113,31 @@ describe("Krotri keyring guards through the real Router", () => {
     await expect(navigate("/" + KEYRING_ROUTE, { exportOnly: true })).resolves.toBe(
       "/" + EXPORT_ROUTE,
     );
+  });
+
+  it("set-initial-password goes to the keyring screen for first-key setup only", async () => {
+    for (const reason of [
+      ForceSetPasswordReason.None,
+      ForceSetPasswordReason.SsoNewJitProvisionedUser,
+      ForceSetPasswordReason.TdeOffboarding,
+    ]) {
+      TestBed.resetTestingModule();
+      await expect(navigate("/set-initial-password", { reason })).resolves.toBe(
+        "/" + KEYRING_ROUTE,
+      );
+    }
+  });
+
+  it("set-initial-password shows the stock form for any other password requirement", async () => {
+    for (const reason of [
+      ForceSetPasswordReason.WeakMasterPassword,
+      ForceSetPasswordReason.AdminForcePasswordReset,
+      ForceSetPasswordReason.TdeUserWithoutPasswordHasPasswordResetPermission,
+    ]) {
+      TestBed.resetTestingModule();
+      await expect(navigate("/set-initial-password", { reason })).resolves.toBe(
+        "/set-initial-password",
+      );
+    }
   });
 });

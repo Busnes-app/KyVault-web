@@ -122,7 +122,7 @@ export type Landing =
   | { kind: "locked"; code: string };
 
 /** Set-initial-password reasons that only say the account has no key yet. */
-const KEYRING_SATISFIES: ForceSetPasswordReason[] = [
+export const KEYRING_SATISFIES: ForceSetPasswordReason[] = [
   ForceSetPasswordReason.SsoNewJitProvisionedUser,
   ForceSetPasswordReason.TdeOffboarding,
   ForceSetPasswordReason.TdeOffboardingUntrustedDevice,
