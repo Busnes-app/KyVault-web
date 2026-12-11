@@ -40,7 +40,7 @@ export function consumeHandoff(options: {
   expected: { issuer: string; clientId: string; redirectUri: string };
   adapter: XWingAdapter;
   store: KeyringStore;
-  /** Defaults to true. Set false when the key must stay in memory. */
+  /** Defaults to true. False keeps the new key in memory and clears any older cached key. */
   persistKek?: boolean;
   now?: () => number;
 }): Promise<CachedKek>;

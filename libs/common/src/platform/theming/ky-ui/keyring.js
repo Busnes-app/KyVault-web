@@ -140,7 +140,8 @@ export function handoffTranscript(binding, { kh_kv: keyVersion, kh_rv: keyringVe
 const BINDING_FIELDS = ['issuer', 'org_id', 'user_id', 'client_id', 'redirect_uri', 'code', 'keyring_pk'];
 
 // Opens the handoff as a non-extractable CryptoKey. Apps that require a fresh sign-in on lock
-// must set `persistKek: false`; the seed is still consumed in either mode.
+// must set `persistKek: false` and not use the cache for unlock. Memory-only mode clears any
+// older cached key without writing the new key; the seed is still consumed in either mode.
 // `expected` is the app's own `{issuer, clientId, redirectUri}`, never read from the URL.
 export async function consumeHandoff({ fragment, binding, expected, adapter, store, persistKek = true, now = Date.now }) {
   if (!binding) fail('binding_expired'); // the caller wipes its seed: wipeSeed(store, keyringPk)
@@ -168,12 +169,11 @@ export async function consumeHandoff({ fragment, binding, expected, adapter, sto
       if (!(subkey instanceof Uint8Array) || subkey.length !== 32) fail('decrypt_failed');
       const kek = await crypto.subtle.importKey('raw', subkey, 'HKDF', false, ['deriveKey', 'deriveBits']);
       const record = { scope: [binding.issuer, binding.org_id, binding.user_id, binding.client_id], keyring_version: fragment.kh_rv, key_version: keyVersion, kek, cachedAt: now() };
-      if (persistKek) {
-        try {
-          await store.putKek(record);
-        } catch {
-          fail('storage_unavailable');
-        }
+      try {
+        if (persistKek) await store.putKek(record);
+        else if (await store.getKek() !== undefined) await store.deleteKek();
+      } catch {
+        fail('storage_unavailable');
       }
       return record;
     } finally {

@@ -6,7 +6,7 @@
     "brand-krotri.json": "a8371c12ad444aeffb67dde97fb8285e927d24e084fd62413b97f6203de2397e",
     "themes.js": "8b6d1f0659c09f391693914124a8b97c89730eb21e42db5b8422cf68b89aa906",
     "check-vendor.mjs": "1fdca377e486e52d9e660893ebfc2f1a90ddb6578eca24d8f844bb5485f3e053",
-    "keyring.js": "13281acd5b4ebfce5324b4e51df98878bdf4e453673a0ca6a247d5568c5be741",
-    "keyring.d.ts": "d329ea7a2f9ca993d8689afa08033861c618b0473078ae336b8b04f6590874f3"
+    "keyring.js": "b5d30fc0574cf635ea771443d5ab74f570dddfd5a3ae13b3638205bbccf7b986",
+    "keyring.d.ts": "8715ad83ebbbeff801d356a663835dabde7f829739a4843fb2308152afb188f1"
   }
 }

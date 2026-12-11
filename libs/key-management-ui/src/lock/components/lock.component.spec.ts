@@ -851,6 +851,23 @@ describe("LockComponent", () => {
       expect(component.unlockOptions).toEqual(mockUnlockOptions);
     }));
 
+    it("exposes keyring unlock when a refresh resolves after the local password options", fakeAsync(() => {
+      component.activeUnlockOption = UnlockOption.MasterPassword;
+      component.unlockOptions = { ...mockUnlockOptions, keyring: { enabled: false } };
+      const refresh = new Subject<UnlockOptions>();
+      mockLockComponentService.getAvailableUnlockOptions$.mockReturnValue(refresh);
+
+      component["listenForUnlockOptionsChanges"]();
+      tick(0);
+      expect(mockLockComponentService.getAvailableUnlockOptions$).toHaveBeenCalledWith(userId);
+      expect(component.unlockOptions?.keyring?.enabled).toBe(false);
+
+      refresh.next({ ...mockUnlockOptions, keyring: { enabled: true } });
+      tick(0);
+      expect(component.unlockOptions?.keyring?.enabled).toBe(true);
+      expect(component.activeUnlockOption).toBe(UnlockOption.MasterPassword);
+    }));
+
     it("calls getAvailableUnlockOptions$ at 1000ms intervals", fakeAsync(() => {
       component["listenForUnlockOptionsChanges"]();
 
