@@ -86,9 +86,9 @@ export class WebLockComponentService implements LockComponentService {
       switchMap(async ([userDecryptionOptions, prfAvailable]) => {
         let wrap: boolean | "unknown" | undefined;
         if (KY_BRAND.id === "krotri") {
-          // The lock screen's refresh will check the server after local controls are available.
+          // The web lock renders PRF inside its master-password panel, not as a standalone option.
           wrap =
-            preferLocal && (userDecryptionOptions.hasMasterPassword || prfAvailable)
+            preferLocal && userDecryptionOptions.hasMasterPassword
               ? "unknown"
               : await this.wrapState(userId);
         }

@@ -66,24 +66,20 @@ describe("WebLockComponentService (Krotri keyring)", () => {
     expect(await keyringOption(true)).toEqual({ enabled: false });
   });
 
-  it.each([
-    { hasMasterPassword: true, prfAvailable: false },
-    { hasMasterPassword: false, prfAvailable: true },
-  ])(
-    "shows local unlock options before the wrap lookup completes: %j",
-    async ({ hasMasterPassword, prfAvailable }) => {
+  it.each([false, true])(
+    "shows the password panel before the wrap lookup completes (PRF available: %s)",
+    async (prfAvailable) => {
       storedWrap.mockClear().mockReturnValue(new Promise(() => {}));
       jest.useFakeTimers();
       const next = jest.fn();
-      const subscription = unlockOptions$(hasMasterPassword, {
-        prfAvailable,
-        preferLocal: true,
-      }).subscribe(next);
+      const subscription = unlockOptions$(true, { prfAvailable, preferLocal: true }).subscribe(
+        next,
+      );
       try {
         await jest.advanceTimersByTimeAsync(0);
         expect(next).toHaveBeenCalledWith(
           expect.objectContaining({
-            masterPassword: { enabled: hasMasterPassword },
+            masterPassword: { enabled: true },
             prf: { enabled: prfAvailable },
           }),
         );
@@ -95,6 +91,15 @@ describe("WebLockComponentService (Krotri keyring)", () => {
       }
     },
   );
+
+  it("still checks the wrap before deciding how to unlock without the password panel", async () => {
+    storedWrap.mockClear().mockResolvedValue(null);
+    const got = await firstValueFrom(
+      unlockOptions$(false, { prfAvailable: true, preferLocal: true }),
+    );
+    expect(storedWrap).toHaveBeenCalledWith(userId);
+    expect(got?.keyring).toEqual({ enabled: false });
+  });
 
   it("keeps local unlock options after the refresh lookup times out", async () => {
     jest.useFakeTimers();
