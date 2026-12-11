@@ -124,8 +124,6 @@ export type Landing =
 /** Set-initial-password reasons that only say the account has no key yet. */
 export const KEYRING_SATISFIES: ForceSetPasswordReason[] = [
   ForceSetPasswordReason.SsoNewJitProvisionedUser,
-  ForceSetPasswordReason.TdeOffboarding,
-  ForceSetPasswordReason.TdeOffboardingUntrustedDevice,
 ];
 
 @Injectable({ providedIn: "root" })
@@ -549,7 +547,7 @@ export class VaultKeyringService {
     try {
       // The SSO strategy marks a keyless or keyring-only account for set-initial-password; the
       // keyring supplies its key. Any other pending requirement (a weak master password, an admin
-      // reset) stays for authGuard to enforce.
+      // reset, TDE offboarding) stays for authGuard to enforce.
       const reason = await firstValueFrom(this.masterPassword.forceSetPasswordReason$(userId));
       if (KEYRING_SATISFIES.includes(reason)) {
         await this.masterPassword.setForceSetPasswordReason(ForceSetPasswordReason.None, userId);

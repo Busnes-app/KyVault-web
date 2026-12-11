@@ -397,12 +397,19 @@ wasm("Vault keyring unlock (real X-Wing WASM, real SDK, real ApiService)", () =>
   it.each([
     ForceSetPasswordReason.WeakMasterPassword,
     ForceSetPasswordReason.AdminForcePasswordReset,
+    ForceSetPasswordReason.TdeOffboarding,
+    ForceSetPasswordReason.TdeOffboardingUntrustedDevice,
   ])(
     "a keyring unlock keeps a pending password-change requirement (%s) for authGuard",
     async (reason) => {
       const t = setup();
+      const subkey = crypto.getRandomValues(new Uint8Array(32));
       t.masterPassword.forceSetPasswordReason$.mockReturnValue(of(reason));
-      await signInThrough(t, crypto.getRandomValues(new Uint8Array(32)));
+      const { binding } = await signInThrough(t, subkey);
+      const kek = await crypto.subtle.importKey("raw", subkey, "HKDF", false, ["deriveKey"]);
+      const userKey = PureCrypto.make_user_key_aes256_cbc_hmac();
+      const env = await sealEnvelope(kek, wrapContext(binding, 1), userKey);
+      t.server.state.wrap = { keyringUserKey: btoa(String.fromCharCode(...env)), keyVersion: 1 };
 
       await expect(t.service.land(userId, false)).resolves.toEqual({ kind: "unlocked" });
 

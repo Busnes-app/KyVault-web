@@ -119,7 +119,6 @@ describe("Krotri keyring guards through the real Router", () => {
     for (const reason of [
       ForceSetPasswordReason.None,
       ForceSetPasswordReason.SsoNewJitProvisionedUser,
-      ForceSetPasswordReason.TdeOffboarding,
     ]) {
       TestBed.resetTestingModule();
       await expect(navigate("/set-initial-password", { reason })).resolves.toBe(
@@ -133,11 +132,15 @@ describe("Krotri keyring guards through the real Router", () => {
       ForceSetPasswordReason.WeakMasterPassword,
       ForceSetPasswordReason.AdminForcePasswordReset,
       ForceSetPasswordReason.TdeUserWithoutPasswordHasPasswordResetPermission,
+      ForceSetPasswordReason.TdeOffboarding,
+      ForceSetPasswordReason.TdeOffboardingUntrustedDevice,
     ]) {
-      TestBed.resetTestingModule();
-      await expect(navigate("/set-initial-password", { reason })).resolves.toBe(
-        "/set-initial-password",
-      );
+      for (const status of [AuthenticationStatus.Locked, AuthenticationStatus.Unlocked]) {
+        TestBed.resetTestingModule();
+        await expect(navigate("/set-initial-password", { reason, status })).resolves.toBe(
+          "/set-initial-password",
+        );
+      }
     }
   });
 });
