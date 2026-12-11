@@ -1,5 +1,5 @@
 import { Injector, inject } from "@angular/core";
-import { combineLatest, defer, map, Observable } from "rxjs";
+import { combineLatest, defer, Observable, switchMap } from "rxjs";
 
 import { UserDecryptionOptionsServiceAbstraction } from "@bitwarden/auth/common";
 import { KY_BRAND } from "@bitwarden/common/platform/theming/ky-brand";
@@ -75,20 +75,23 @@ export class WebLockComponentService implements LockComponentService {
     }
   }
 
-  getAvailableUnlockOptions$(userId: UserId): Observable<UnlockOptions | null> {
+  getAvailableUnlockOptions$(
+    userId: UserId,
+    { preferLocal = false } = {},
+  ): Observable<UnlockOptions | null> {
     return combineLatest([
       this.userDecryptionOptionsService.userDecryptionOptionsById$(userId),
-      defer(async () => {
-        const available = await this.webAuthnPrfUnlockService.isPrfUnlockAvailable(userId);
-        return { available };
-      }),
-      // Krotri: whether the account has a keyring wrap, or "unknown" when the lookup failed or
-      // stalled, so a stalled connection never holds back the local unlock methods.
-      defer(async (): Promise<boolean | "unknown" | undefined> =>
-        KY_BRAND.id === "krotri" ? this.wrapState(userId) : undefined,
-      ),
+      defer(() => this.webAuthnPrfUnlockService.isPrfUnlockAvailable(userId)),
     ]).pipe(
-      map(([userDecryptionOptions, prfUnlockInfo, wrap]) => {
+      switchMap(async ([userDecryptionOptions, prfAvailable]) => {
+        let wrap: boolean | "unknown" | undefined;
+        if (KY_BRAND.id === "krotri") {
+          // The lock screen's refresh will check the server after local controls are available.
+          wrap =
+            preferLocal && (userDecryptionOptions.hasMasterPassword || prfAvailable)
+              ? "unknown"
+              : await this.wrapState(userId);
+        }
         // A failed lookup (offline, a server error) must not log a keyring-only account out:
         // without a master password, keep the keyring option, which retries on use.
         const keyring =
@@ -110,7 +113,7 @@ export class WebLockComponentService implements LockComponentService {
             biometricsStatus: BiometricsStatus.PlatformUnsupported,
           },
           prf: {
-            enabled: prfUnlockInfo.available,
+            enabled: prfAvailable,
           },
           ...(keyring ? { keyring } : {}),
         };

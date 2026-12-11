@@ -20,11 +20,14 @@ describe("WebLockComponentService (Krotri keyring)", () => {
   const userId = "user-id" as UserId;
   const storedWrap = jest.fn();
 
-  function unlockOptions$(hasMasterPassword: boolean) {
+  function unlockOptions$(
+    hasMasterPassword: boolean,
+    { prfAvailable = false, preferLocal = false } = {},
+  ) {
     const decryption = mock<UserDecryptionOptionsServiceAbstraction>();
     decryption.userDecryptionOptionsById$.mockReturnValue(of({ hasMasterPassword } as any));
     const prf = mock<WebAuthnPrfUnlockService>();
-    prf.isPrfUnlockAvailable.mockResolvedValue(false);
+    prf.isPrfUnlockAvailable.mockResolvedValue(prfAvailable);
     TestBed.resetTestingModule();
     TestBed.configureTestingModule({
       providers: [
@@ -34,7 +37,9 @@ describe("WebLockComponentService (Krotri keyring)", () => {
         { provide: VaultKeyringService, useValue: { storedWrap } },
       ],
     });
-    return TestBed.inject(WebLockComponentService).getAvailableUnlockOptions$(userId);
+    return TestBed.inject(WebLockComponentService).getAvailableUnlockOptions$(userId, {
+      preferLocal,
+    });
   }
 
   async function keyringOption(hasMasterPassword: boolean) {
@@ -61,7 +66,37 @@ describe("WebLockComponentService (Krotri keyring)", () => {
     expect(await keyringOption(true)).toEqual({ enabled: false });
   });
 
-  it("does not hold the master password back while the lookup stalls", async () => {
+  it.each([
+    { hasMasterPassword: true, prfAvailable: false },
+    { hasMasterPassword: false, prfAvailable: true },
+  ])(
+    "shows local unlock options before the wrap lookup completes: %j",
+    async ({ hasMasterPassword, prfAvailable }) => {
+      storedWrap.mockClear().mockReturnValue(new Promise(() => {}));
+      jest.useFakeTimers();
+      const next = jest.fn();
+      const subscription = unlockOptions$(hasMasterPassword, {
+        prfAvailable,
+        preferLocal: true,
+      }).subscribe(next);
+      try {
+        await jest.advanceTimersByTimeAsync(0);
+        expect(next).toHaveBeenCalledWith(
+          expect.objectContaining({
+            masterPassword: { enabled: hasMasterPassword },
+            prf: { enabled: prfAvailable },
+          }),
+        );
+        expect(storedWrap).not.toHaveBeenCalled();
+      } finally {
+        await jest.advanceTimersByTimeAsync(5000);
+        subscription.unsubscribe();
+        jest.useRealTimers();
+      }
+    },
+  );
+
+  it("keeps local unlock options after the refresh lookup times out", async () => {
     jest.useFakeTimers();
     try {
       storedWrap.mockReturnValue(new Promise(() => {}));

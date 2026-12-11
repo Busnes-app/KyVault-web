@@ -283,7 +283,7 @@ export class LockComponent implements OnInit, OnDestroy {
     this.setEmailAsPageSubtitle(activeAccount.email);
 
     this.unlockOptions = await firstValueFrom(
-      this.lockComponentService.getAvailableUnlockOptions$(activeAccount.id),
+      this.lockComponentService.getAvailableUnlockOptions$(activeAccount.id, { preferLocal: true }),
     );
 
     // The canUseBiometrics query is an expensive operation. Only call if PIN, master password and keyring unlock are unavailable.
