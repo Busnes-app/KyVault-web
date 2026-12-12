@@ -966,7 +966,7 @@ describe("LockComponent", () => {
     }));
 
     it("does not overlap slow unlock option refreshes and unsubscribes on destroy", fakeAsync(() => {
-      component.loading = false;
+      component["loading"] = false;
       component.activeAccount = { id: userId } as Account;
       component.activeUnlockOption = UnlockOption.MasterPassword;
       component.unlockOptions = {
