@@ -9,12 +9,28 @@ const HtmlWebpackPlugin = require("html-webpack-plugin");
 const MiniCssExtractPlugin = require("mini-css-extract-plugin");
 const TerserPlugin = require("terser-webpack-plugin");
 const webpack = require("webpack");
+const { SubresourceIntegrityPlugin } = require("webpack-subresource-integrity");
 
 const config = require(path.resolve(__dirname, "config.js"));
 const pjson = require(path.resolve(__dirname, "package.json"));
 
 // Build flavour: KY_BRAND=krotri is the hosted Krotri build; anything else is Ky (self-hosted).
 const { KY_BRAND, BRANDED_ASSET, krotriText } = require(path.resolve(__dirname, "brand.js"));
+
+// The Krotri build is served with `Integrity-Policy: blocked-destinations=(script)`
+// (KyVault-backend), so every script carries SHA-384 SRI, lazy chunks included, and the keyring's
+// X-Wing module (scripts/build-pqwasm.sh) is pinned by hash, because SRI does not cover fetch().
+const sri = (file) =>
+  `sha384-${require("crypto").createHash("sha384").update(fs.readFileSync(file)).digest("base64")}`;
+const PQWASM = path.resolve(__dirname, "pqwasm/out");
+if (KY_BRAND === "krotri" && !fs.existsSync(path.join(PQWASM, "pq.wasm"))) {
+  throw new Error("Krotri build: run apps/web/scripts/build-pqwasm.sh first");
+}
+const QRIOUS = path.resolve(__dirname, "../../node_modules/qrious/dist/qrious.min.js");
+const DROPIN = path.resolve(
+  __dirname,
+  "../../node_modules/braintree-web-drop-in/dist/browser/dropin.js",
+);
 
 class KrotriBrandPlugin {
   apply(compiler) {
@@ -206,17 +222,10 @@ module.exports.buildConfig = function buildConfig(params) {
         { from: path.resolve(__dirname, "src/images/icons"), to: "images" },
         { from: path.resolve(__dirname, "src/videos"), to: "videos" },
         { from: path.resolve(__dirname, "src/locales"), to: "locales" },
-        {
-          from: path.resolve(__dirname, "../../node_modules/qrious/dist/qrious.min.js"),
-          to: "scripts",
-        },
-        {
-          from: path.resolve(
-            __dirname,
-            "../../node_modules/braintree-web-drop-in/dist/browser/dropin.js",
-          ),
-          to: "scripts",
-        },
+        // Krotri copies them byte for byte: Terser would change them and break their SRI (KY_*_SRI).
+        { from: QRIOUS, to: "scripts", info: { minimized: KY_BRAND === "krotri" } },
+        { from: DROPIN, to: "scripts", info: { minimized: KY_BRAND === "krotri" } },
+        ...(KY_BRAND === "krotri" ? [{ from: path.join(PQWASM, "pq.wasm"), to: "pq" }] : []),
         {
           from: path.resolve(__dirname, "src/version.json"),
           transform(content, path) {
@@ -245,8 +254,13 @@ module.exports.buildConfig = function buildConfig(params) {
       FLAGS: envConfig["flags"] ?? {},
       DEV_FLAGS: NODE_ENV === "development" ? envConfig["devFlags"] : {},
       ADDITIONAL_REGIONS: envConfig["additionalRegions"] ?? [],
+      KY_PQWASM_SRI: KY_BRAND === "krotri" ? sri(path.join(PQWASM, "pq.wasm")) : "",
+      KY_QRIOUS_SRI: KY_BRAND === "krotri" ? sri(QRIOUS) : "",
+      KY_DROPIN_SRI: KY_BRAND === "krotri" ? sri(DROPIN) : "",
     }),
-    ...(KY_BRAND === "krotri" ? [new KrotriBrandPlugin()] : []),
+    ...(KY_BRAND === "krotri"
+      ? [new KrotriBrandPlugin(), new SubresourceIntegrityPlugin({ hashFuncNames: ["sha384"] })]
+      : []),
     new AngularWebpackPlugin({
       tsconfig: params.tsConfig,
       entryModule: params.app.entryModule,
@@ -494,12 +508,16 @@ module.exports.buildConfig = function buildConfig(params) {
         process: false,
         path: require.resolve("path-browserify"),
       },
-      alias: params.importAliases,
+      alias: {
+        ...params.importAliases,
+        "ky-pqwasm-exec$": KY_BRAND === "krotri" ? path.join(PQWASM, "wasm_exec.js") : false,
+      },
     },
     output: {
       filename: "[name].[contenthash].js",
       path: params.outputPath,
       clean: true,
+      ...(KY_BRAND === "krotri" ? { crossOriginLoading: "anonymous" } : {}),
     },
     module: {
       rules: moduleRules,

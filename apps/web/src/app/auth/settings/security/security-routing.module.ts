@@ -4,6 +4,7 @@ import { RouterModule, Routes } from "@angular/router";
 import { DeviceManagementComponent } from "@bitwarden/angular/auth/device-management/device-management.component";
 
 import { SessionTimeoutComponent } from "../../../key-management/session-timeout/session-timeout.component";
+import { KeyringSettingsComponent } from "../../../tenancy/keyring/keyring-settings.component";
 import { PersonalRecoveryComponent } from "../../../tenancy/personal-recovery.component";
 import { TwoFactorSetupComponent } from "../two-factor/two-factor-setup.component";
 
@@ -26,6 +27,11 @@ const routes: Routes = [
       {
         path: "personal-recovery",
         component: PersonalRecoveryComponent,
+        data: { titleId: "security" },
+      },
+      {
+        path: "keyring",
+        component: KeyringSettingsComponent,
         data: { titleId: "security" },
       },
       {

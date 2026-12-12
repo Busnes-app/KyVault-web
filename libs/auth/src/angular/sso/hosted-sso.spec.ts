@@ -235,6 +235,9 @@ describe("Hosted Krotri SSO-first flow", () => {
   });
 
   describe("SsoComponent", () => {
+    // The Ky build sets no hook; a test sets the Krotri keyring start.
+    let keyringAuthorizeUrl: SsoComponentService["keyringAuthorizeUrl"];
+
     function setupSso(hostedSsoOnly: boolean, queryParams: Params = {}) {
       const router = mock<Router>();
       router.navigate.mockResolvedValue(true);
@@ -302,7 +305,10 @@ describe("Hosted Krotri SSO-first flow", () => {
           },
           { provide: AccountService, useValue: mock<AccountService>() },
           { provide: ToastService, useValue: mock<ToastService>() },
-          { provide: SsoComponentService, useValue: mock<SsoComponentService>() },
+          {
+            provide: SsoComponentService,
+            useValue: mock<SsoComponentService>({ keyringAuthorizeUrl }),
+          },
           { provide: LoginSuccessHandlerService, useValue: mock<LoginSuccessHandlerService>() },
           { provide: KeyConnectorService, useValue: mock<KeyConnectorService>() },
         ],
@@ -311,6 +317,22 @@ describe("Hosted Krotri SSO-first flow", () => {
       const fixture = TestBed.createComponent(SsoComponent);
       return { fixture, router, apiService, platformUtilsService };
     }
+
+    it("goes where the Krotri keyring start says, never to the stock GET authorize URL", async () => {
+      keyringAuthorizeUrl = jest.fn(async (url: string) => {
+        expect(url).toContain(`domain_hint=${encodeURIComponent(HOSTED_SSO_IDENTIFIER)}`);
+        return "https://id.example/authorize?keyring_pk=pk";
+      });
+      const { fixture, platformUtilsService } = setupSso(true, {});
+      fixture.detectChanges();
+      await fixture.whenStable();
+
+      expect(platformUtilsService.launchUri).toHaveBeenCalledWith(
+        "https://id.example/authorize?keyring_pk=pk",
+        { sameWindow: true },
+      );
+      keyringAuthorizeUrl = undefined;
+    });
 
     it("auto-submits HOSTED_SSO_IDENTIFIER on direct /#/sso without showing an identifier box", async () => {
       const { fixture, apiService, platformUtilsService } = setupSso(true, {});

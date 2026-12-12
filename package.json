@@ -174,7 +174,8 @@
     "webpack": "5.106.2",
     "webpack-cli": "7.0.2",
     "webpack-dev-server": "5.2.6",
-    "webpack-node-externals": "3.0.0"
+    "webpack-node-externals": "3.0.0",
+    "webpack-subresource-integrity": "5.1.0"
   },
   "dependencies": {
     "@angular/animations": "21.2.17",

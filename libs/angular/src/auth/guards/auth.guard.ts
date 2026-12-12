@@ -18,6 +18,14 @@ import { KeyConnectorService } from "@bitwarden/common/key-management/key-connec
 import { MasterPasswordServiceAbstraction } from "@bitwarden/common/key-management/master-password/abstractions/master-password.service.abstraction";
 import { MessagingService } from "@bitwarden/common/platform/abstractions/messaging.service";
 
+import { AuthRoute } from "../constants/auth-route.constant";
+
+const activatedRoutePath = (route: ActivatedRouteSnapshot): string =>
+  (route.pathFromRoot ?? [route])
+    .map((snapshot) => snapshot.routeConfig?.path)
+    .filter((segment): segment is string => Boolean(segment))
+    .join("/");
+
 export const authGuard: CanActivateFn = async (
   route: ActivatedRouteSnapshot,
   routerState: RouterStateSnapshot,
@@ -40,21 +48,21 @@ export const authGuard: CanActivateFn = async (
   const forceSetPasswordReason = await firstValueFrom(
     masterPasswordService.forceSetPasswordReason$(userId),
   );
+  const routePath = activatedRoutePath(route);
 
   // User JIT provisioned into a master-password-encryption org
   if (
     authStatus === AuthenticationStatus.Locked &&
     forceSetPasswordReason === ForceSetPasswordReason.SsoNewJitProvisionedUser &&
-    !routerState.url.includes("set-initial-password")
+    routePath !== AuthRoute.SetInitialPassword
   ) {
     return router.createUrlTree(["/set-initial-password"]);
   }
 
-  // TDE Offboarding on untrusted device
+  // TDE Offboarding on untrusted device (locked or unlocked, e.g. after keyring unlock)
   if (
-    authStatus === AuthenticationStatus.Locked &&
     forceSetPasswordReason === ForceSetPasswordReason.TdeOffboardingUntrustedDevice &&
-    !routerState.url.includes("set-initial-password")
+    routePath !== AuthRoute.SetInitialPassword
   ) {
     return router.createUrlTree(["/set-initial-password"]);
   }
@@ -81,7 +89,7 @@ export const authGuard: CanActivateFn = async (
     (forceSetPasswordReason ===
       ForceSetPasswordReason.TdeUserWithoutPasswordHasPasswordResetPermission ||
       forceSetPasswordReason === ForceSetPasswordReason.TdeOffboarding) &&
-    !routerState.url.includes("set-initial-password")
+    routePath !== AuthRoute.SetInitialPassword
   ) {
     const route = "/set-initial-password";
     return router.createUrlTree([route]);
@@ -93,7 +101,7 @@ export const authGuard: CanActivateFn = async (
   if (
     (forceSetPasswordReason === ForceSetPasswordReason.AdminForcePasswordReset ||
       forceSetPasswordReason === ForceSetPasswordReason.WeakMasterPassword) &&
-    !routerState.url.includes("change-password")
+    routePath !== AuthRoute.ChangePassword
   ) {
     const route = "/change-password";
     return router.createUrlTree([route]);
@@ -102,7 +110,7 @@ export const authGuard: CanActivateFn = async (
   // Remove password when Key Connector is enabled
   if (
     forceSetPasswordReason == ForceSetPasswordReason.None &&
-    !routerState.url.includes("remove-password") &&
+    routePath !== "remove-password" &&
     (await firstValueFrom(keyConnectorService.convertAccountRequired$))
   ) {
     return router.createUrlTree(["/remove-password"]);

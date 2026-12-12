@@ -4,9 +4,10 @@ import { CommonModule } from "@angular/common";
 import { Component, computed, inject, OnInit, Signal } from "@angular/core";
 import { toSignal } from "@angular/core/rxjs-interop";
 import { RouterModule } from "@angular/router";
-import { combineLatest, map, Observable, switchMap } from "rxjs";
+import { combineLatest, map, Observable, of, switchMap } from "rxjs";
 
 import { PasswordManagerLogo } from "@bitwarden/assets/svg";
+import { UserDecryptionOptionsServiceAbstraction } from "@bitwarden/auth/common";
 import {
   canAccessEmergencyAccess,
   singleOrganizationPolicyApplies$,
@@ -17,6 +18,7 @@ import { getUserId } from "@bitwarden/common/auth/services/account.service";
 import { FeatureFlag } from "@bitwarden/common/enums/feature-flag.enum";
 import { ConfigService } from "@bitwarden/common/platform/abstractions/config/config.service";
 import { SyncService } from "@bitwarden/common/platform/sync";
+import { KY_BRAND } from "@bitwarden/common/platform/theming/ky-brand";
 import { PopoverModule, SideNavService, SvgModule } from "@bitwarden/components";
 import { SendPolicyService } from "@bitwarden/send-ui";
 import { I18nPipe } from "@bitwarden/ui-common";
@@ -61,6 +63,17 @@ export class UserLayoutComponent implements OnInit {
   protected subscriptionRoute$: Observable<string | null>;
 
   protected readonly tenancy = inject(TenancyService);
+  /** D7: Krotri hides the Personal Recovery Kit from keyring-only accounts (no master password). */
+  protected readonly kitAvailable = toSignal(
+    KY_BRAND.id === "krotri"
+      ? ((decryption: UserDecryptionOptionsServiceAbstraction) =>
+          inject(AccountService).activeAccount$.pipe(
+            getUserId,
+            switchMap((id) => decryption.hasMasterPasswordById$(id)),
+          ))(inject(UserDecryptionOptionsServiceAbstraction))
+      : of(true),
+    { initialValue: KY_BRAND.id !== "krotri" },
+  );
 
   protected readonly coachmarkService = inject(CoachmarkService);
   protected readonly sideNavService = inject(SideNavService);

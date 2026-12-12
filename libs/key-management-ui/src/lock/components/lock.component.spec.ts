@@ -2,7 +2,7 @@ import { ComponentFixture, TestBed, fakeAsync, tick } from "@angular/core/testin
 import { FormBuilder, ReactiveFormsModule } from "@angular/forms";
 import { ActivatedRoute, Router } from "@angular/router";
 import { mock } from "jest-mock-extended";
-import { EMPTY, Subject, firstValueFrom, of } from "rxjs";
+import { EMPTY, Observable, Subject, firstValueFrom, of } from "rxjs";
 import { ZXCVBNResult } from "zxcvbn";
 
 import { JslibModule } from "@bitwarden/angular/jslib.module";
@@ -752,6 +752,34 @@ describe("LockComponent", () => {
       expect(component.activeUnlockOption).toBe(UnlockOption.Biometrics);
     });
 
+    it("should show the keyring unlock, not log out, for a keyring-only account", async () => {
+      mockKeyService.hasUserKey.mockResolvedValue(false);
+      mockLockComponentService.getAvailableUnlockOptions$.mockReturnValue(
+        of({
+          biometrics: { enabled: false, biometricsStatus: BiometricsStatus.UnlockNeeded },
+          pin: { enabled: false },
+          masterPassword: { enabled: false },
+          prf: { enabled: false },
+          keyring: { enabled: true },
+        } as UnlockOptions),
+      );
+      mockBiometricService.getBiometricsStatusForUser.mockResolvedValue(
+        BiometricsStatus.UnlockNeeded,
+      );
+
+      // ngOnInit drives the real active-account flow into the lock screen.
+      fixture.detectChanges();
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      fixture.detectChanges();
+
+      expect(mockLogoutService.logout).not.toHaveBeenCalled();
+      const buttons = Array.from(
+        (fixture.nativeElement as HTMLElement).querySelectorAll("button"),
+      ).map((b) => b.textContent?.trim());
+      expect(buttons).toContain("Unlock with Krotri Account");
+      fixture.destroy();
+    });
+
     it("should not logout when biometrics is temporarily unavailable but no other options", async () => {
       mockKeyService.hasUserKey.mockResolvedValue(false);
       mockLockComponentService.getAvailableUnlockOptions$.mockReturnValue(
@@ -821,6 +849,23 @@ describe("LockComponent", () => {
 
       expect(mockLockComponentService.getAvailableUnlockOptions$).toHaveBeenCalledWith(userId);
       expect(component.unlockOptions).toEqual(mockUnlockOptions);
+    }));
+
+    it("exposes keyring unlock when a refresh resolves after the local password options", fakeAsync(() => {
+      component.activeUnlockOption = UnlockOption.MasterPassword;
+      component.unlockOptions = { ...mockUnlockOptions, keyring: { enabled: false } };
+      const refresh = new Subject<UnlockOptions>();
+      mockLockComponentService.getAvailableUnlockOptions$.mockReturnValue(refresh);
+
+      component["listenForUnlockOptionsChanges"]();
+      tick(0);
+      expect(mockLockComponentService.getAvailableUnlockOptions$).toHaveBeenCalledWith(userId);
+      expect(component.unlockOptions?.keyring?.enabled).toBe(false);
+
+      refresh.next({ ...mockUnlockOptions, keyring: { enabled: true } });
+      tick(0);
+      expect(component.unlockOptions?.keyring?.enabled).toBe(true);
+      expect(component.activeUnlockOption).toBe(UnlockOption.MasterPassword);
     }));
 
     it("calls getAvailableUnlockOptions$ at 1000ms intervals", fakeAsync(() => {
@@ -918,6 +963,59 @@ describe("LockComponent", () => {
       tick(0);
 
       expect(setDefaultSpy).not.toHaveBeenCalled();
+    }));
+
+    it("does not overlap slow unlock option refreshes and unsubscribes on destroy", fakeAsync(() => {
+      component["loading"] = false;
+      component.activeAccount = { id: userId } as Account;
+      component.activeUnlockOption = UnlockOption.MasterPassword;
+      component.unlockOptions = {
+        masterPassword: { enabled: true },
+        pin: { enabled: false },
+        biometrics: { enabled: false, biometricsStatus: BiometricsStatus.PlatformUnsupported },
+        prf: { enabled: false },
+        keyring: { enabled: false },
+      };
+
+      const tracked$ = new Subject<UnlockOptions | null>();
+      let activeSubscriptions = 0;
+      mockLockComponentService.getAvailableUnlockOptions$.mockImplementation(
+        () =>
+          new Observable<UnlockOptions | null>((subscriber) => {
+            activeSubscriptions += 1;
+            const sub = tracked$.subscribe(subscriber);
+            return () => {
+              activeSubscriptions -= 1;
+              sub.unsubscribe();
+            };
+          }),
+      );
+
+      component["listenForUnlockOptionsChanges"]();
+      tick(0);
+      tick(1000);
+      tick(1000);
+
+      // Slow lookup (> 1s) must not be overlapped by the 1s poll timer.
+      expect(mockLockComponentService.getAvailableUnlockOptions$).toHaveBeenCalledTimes(1);
+      expect(activeSubscriptions).toBe(1);
+
+      tracked$.next({
+        masterPassword: { enabled: true },
+        pin: { enabled: false },
+        biometrics: { enabled: false, biometricsStatus: BiometricsStatus.PlatformUnsupported },
+        prf: { enabled: false },
+        keyring: { enabled: true },
+      });
+      tick(0);
+      expect(component.unlockOptions?.keyring).toEqual({ enabled: true });
+
+      // Next poll starts a fresh request, which must unsubscribe on component destroy.
+      tick(1000);
+      expect(mockLockComponentService.getAvailableUnlockOptions$).toHaveBeenCalledTimes(2);
+      expect(activeSubscriptions).toBe(1);
+      component.ngOnDestroy();
+      expect(activeSubscriptions).toBe(0);
     }));
   });
 });

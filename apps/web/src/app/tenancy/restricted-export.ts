@@ -24,6 +24,9 @@ export type RestrictedExport = {
   kdf: { kdfType: number; iterations: number; memory: number | null; parallelism: number | null };
   key: string;
   privateKey: string;
+  /** keyring/1 envelope of the user key, when the account has a keyring wrap (Krotri). */
+  keyringUserKey?: string | null;
+  keyringKeyVersion?: number | null;
   folders: { id: string; name: string; revisionDate: string }[];
   ciphers: unknown[];
 };

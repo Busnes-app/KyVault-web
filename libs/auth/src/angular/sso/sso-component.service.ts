@@ -18,4 +18,10 @@ export abstract class SsoComponentService {
    * Closes the window.
    */
   closeWindow?(): Promise<void>;
+
+  /**
+   * Hosted Krotri web vault: turns the stock GET authorize URL into the keyring POST start and
+   * returns the checked KyIdentity URL to navigate to.
+   */
+  keyringAuthorizeUrl?(authorizeUrl: string): Promise<string>;
 }

@@ -77,7 +77,8 @@
     @if (
       tenancyState.kind === "ready" &&
       tenancyState.status.multiTenant &&
-      !tenancyState.status.recovery.hasPersonalRecoveryKit
+      !tenancyState.status.recovery.hasPersonalRecoveryKit &&
+      kitAvailable()
     ) {
       <bit-nav-item
         icon="bwi-key"

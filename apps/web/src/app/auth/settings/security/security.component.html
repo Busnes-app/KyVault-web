@@ -17,7 +17,11 @@
     <bit-tab-link route="two-factor">{{ "twoStepLogin" | i18n }}</bit-tab-link>
     <bit-tab-link route="device-management">{{ "devices" | i18n }}</bit-tab-link>
     <bit-tab-link route="security-keys">{{ "keys" | i18n }}</bit-tab-link>
-    @if (tenancy.state().kind === "ready") {
+    @if (krotri) {
+      <bit-tab-link route="keyring">Krotri Account unlock</bit-tab-link>
+    }
+    <!-- D7: a keyring-only account has no kit; its KYR1 Emergency Kit replaces it. -->
+    @if (tenancy.state().kind === "ready" && (!krotri || showChangePassword)) {
       <bit-tab-link route="personal-recovery">Personal Recovery Kit</bit-tab-link>
     }
   </bit-tab-nav-bar>

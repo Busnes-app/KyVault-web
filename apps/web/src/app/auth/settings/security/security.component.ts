@@ -7,6 +7,7 @@ import { AccountService } from "@bitwarden/common/auth/abstractions/account.serv
 import { getUserId } from "@bitwarden/common/auth/services/account.service";
 import { FeatureFlag } from "@bitwarden/common/enums/feature-flag.enum";
 import { ConfigService } from "@bitwarden/common/platform/abstractions/config/config.service";
+import { KY_BRAND } from "@bitwarden/common/platform/theming/ky-brand";
 import { BreadcrumbsModule } from "@bitwarden/components";
 
 import { HeaderModule } from "../../../layouts/header/header.module";
@@ -21,6 +22,7 @@ import { TenancyService } from "../../../tenancy/tenancy.service";
 })
 export class SecurityComponent implements OnInit {
   protected readonly tenancy = inject(TenancyService);
+  protected readonly krotri = KY_BRAND.id === "krotri";
 
   showChangePassword = true;
   changePasswordRoute = "password";

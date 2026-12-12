@@ -4,10 +4,11 @@ import { FormBuilder, FormGroup, ReactiveFormsModule, Validators } from "@angula
 import { Router, ActivatedRoute } from "@angular/router";
 import {
   BehaviorSubject,
+  EMPTY,
+  exhaustMap,
   filter,
   firstValueFrom,
   timer,
-  mergeMap,
   Subject,
   switchMap,
   take,
@@ -208,24 +209,31 @@ export class LockComponent implements OnInit, OnDestroy {
   private listenForUnlockOptionsChanges() {
     timer(0, 1000)
       .pipe(
-        mergeMap(async () => {
+        exhaustMap(() => {
           // Only perform polling after the component has loaded. This prevents multiple sources setting the default active unlock option on initialization.
-          if (this.loading === false && this.activeAccount?.id != null) {
-            const prevBiometricsEnabled = this.unlockOptions?.biometrics.enabled;
-
-            this.unlockOptions = await firstValueFrom(
-              this.lockComponentService.getAvailableUnlockOptions$(this.activeAccount.id),
-            );
-
-            if (this.activeUnlockOption == null) {
-              await this.setDefaultActiveUnlockOption(this.unlockOptions);
-            } else if (!prevBiometricsEnabled && this.unlockOptions?.biometrics.enabled) {
-              await this.setDefaultActiveUnlockOption(this.unlockOptions);
-              if (this.activeUnlockOption === UnlockOption.Biometrics) {
-                await this.handleBiometricsUnlockEnabled(this.activeAccount.id);
-              }
-            }
+          if (this.loading !== false || this.activeAccount?.id == null) {
+            return EMPTY;
           }
+          const accountId = this.activeAccount.id;
+          return this.lockComponentService.getAvailableUnlockOptions$(accountId).pipe(
+            take(1),
+            switchMap(async (unlockOptions) => {
+              if (this.loading !== false || this.activeAccount?.id !== accountId) {
+                return;
+              }
+              const prevBiometricsEnabled = this.unlockOptions?.biometrics.enabled;
+              this.unlockOptions = unlockOptions;
+
+              if (this.activeUnlockOption == null) {
+                await this.setDefaultActiveUnlockOption(this.unlockOptions);
+              } else if (!prevBiometricsEnabled && this.unlockOptions?.biometrics.enabled) {
+                await this.setDefaultActiveUnlockOption(this.unlockOptions);
+                if (this.activeUnlockOption === UnlockOption.Biometrics) {
+                  await this.handleBiometricsUnlockEnabled(accountId);
+                }
+              }
+            }),
+          );
         }),
         takeUntil(this.destroy$),
       )
@@ -270,6 +278,10 @@ export class LockComponent implements OnInit, OnDestroy {
       .subscribe();
   }
 
+  protected async unlockWithKeyring(): Promise<void> {
+    await this.lockComponentService.unlockWithKeyring?.();
+  }
+
   private async handleActiveAccountChange(activeAccount: Account) {
     // this account may be unlocked, prevent any prompts so we can redirect to vault
     if (await this.keyService.hasUserKey(activeAccount.id)) {
@@ -279,11 +291,16 @@ export class LockComponent implements OnInit, OnDestroy {
     this.setEmailAsPageSubtitle(activeAccount.email);
 
     this.unlockOptions = await firstValueFrom(
-      this.lockComponentService.getAvailableUnlockOptions$(activeAccount.id),
+      this.lockComponentService.getAvailableUnlockOptions$(activeAccount.id, { preferLocal: true }),
     );
 
-    // The canUseBiometrics query is an expensive operation. Only call if both PIN and master password unlock are unavailable.
-    if (!this.unlockOptions?.masterPassword.enabled && !this.unlockOptions?.pin.enabled) {
+    // The canUseBiometrics query is an expensive operation. Only call if PIN, master password and keyring unlock are unavailable.
+    // Krotri: a keyring-only account unlocks with its Krotri Account, so it must not be logged out here.
+    if (
+      !this.unlockOptions?.masterPassword.enabled &&
+      !this.unlockOptions?.pin.enabled &&
+      !this.unlockOptions?.keyring?.enabled
+    ) {
       const canUseBiometrics = [
         BiometricsStatus.Available,
         ...BIOMETRIC_UNLOCK_TEMPORARY_UNAVAILABLE_STATUSES,

@@ -1,4 +1,4 @@
-import { Inject, Injectable, DOCUMENT } from "@angular/core";
+import { Inject, Injectable, Injector, DOCUMENT } from "@angular/core";
 import { firstValueFrom } from "rxjs";
 
 import { AbstractThemingService } from "@bitwarden/angular/platform/services/theming/theming.service.abstraction";
@@ -18,6 +18,7 @@ import { IpcService } from "@bitwarden/common/platform/ipc";
 import { ServerNotificationsService } from "@bitwarden/common/platform/server-notifications";
 import { ContainerService } from "@bitwarden/common/platform/services/container.service";
 import { MigrationRunner } from "@bitwarden/common/platform/services/migration-runner";
+import { KY_BRAND } from "@bitwarden/common/platform/theming/ky-brand";
 import { UserId } from "@bitwarden/common/types/guid";
 import { TaskService } from "@bitwarden/common/vault/tasks";
 import { KeyService as KeyServiceAbstraction } from "@bitwarden/key-management";
@@ -27,6 +28,7 @@ import { LogService } from "@bitwarden/logging";
 import { UnlockService } from "@bitwarden/unlock";
 
 import { VersionService } from "../platform/version.service";
+import { VaultKeyringService } from "../tenancy/keyring/vault-keyring.service";
 
 @Injectable()
 export class InitService {
@@ -54,6 +56,7 @@ export class InitService {
     private organizationInviteService: OrganizationInviteService,
     private logService: LogService,
     private automationDriver: AutomationDriver,
+    private injector: Injector,
   ) {}
 
   init() {
@@ -88,6 +91,9 @@ export class InitService {
       await this.ipcService.init();
       await this.sharedUnlockPeerService.start();
       this.taskService.listenForTaskNotifications();
+      if (KY_BRAND.id === "krotri") {
+        this.injector.get(VaultKeyringService).start();
+      }
 
       // Opportunistic sweep of any sealed open-org-invite secrets whose TTL has expired
       // (defense-in-depth for abandoned registration-crossing flows). Runs unconditionally
