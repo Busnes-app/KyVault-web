@@ -157,4 +157,41 @@ describe("WebLockComponentService (Krotri keyring)", () => {
       jest.useRealTimers();
     }
   });
+
+  it("retries storedWrap on the next refresh after a stalled lookup times out", async () => {
+    jest.useFakeTimers();
+    try {
+      storedWrap
+        .mockClear()
+        .mockReturnValueOnce(new Promise(() => {}))
+        .mockResolvedValueOnce({ keyVersion: 1 });
+      const decryption = mock<UserDecryptionOptionsServiceAbstraction>();
+      decryption.userDecryptionOptionsById$.mockReturnValue(of({ hasMasterPassword: true } as any));
+      const prf = mock<WebAuthnPrfUnlockService>();
+      prf.isPrfUnlockAvailable.mockResolvedValue(false);
+      TestBed.resetTestingModule();
+      TestBed.configureTestingModule({
+        providers: [
+          WebLockComponentService,
+          { provide: UserDecryptionOptionsServiceAbstraction, useValue: decryption },
+          { provide: WebAuthnPrfUnlockService, useValue: prf },
+          { provide: VaultKeyringService, useValue: { storedWrap } },
+        ],
+      });
+      const service = TestBed.inject(WebLockComponentService);
+
+      const timedOut = firstValueFrom(service.getAvailableUnlockOptions$(userId));
+      await jest.advanceTimersByTimeAsync(5000);
+      expect((await timedOut)?.keyring).toEqual({ enabled: false });
+
+      // After the timeout, the next refresh must not reuse the hung promise.
+      const retriedPromise = firstValueFrom(service.getAvailableUnlockOptions$(userId));
+      await jest.advanceTimersByTimeAsync(5000);
+      const retried = await retriedPromise;
+      expect(storedWrap).toHaveBeenCalledTimes(2);
+      expect(retried?.keyring).toEqual({ enabled: true });
+    } finally {
+      jest.useRealTimers();
+    }
+  });
 });

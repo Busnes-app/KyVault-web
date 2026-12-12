@@ -55,26 +55,33 @@ export class WebLockComponentService implements LockComponentService {
     );
   }
 
-  private readonly inFlightWrap = new Map<UserId, Promise<boolean | "unknown">>();
+  private readonly inFlightWrap = new Map<
+    UserId,
+    { promise: Promise<boolean | "unknown">; deadline: number }
+  >();
 
   private fetchWrap(userId: UserId): Promise<boolean | "unknown"> {
+    const now = Date.now();
     const existing = this.inFlightWrap.get(userId);
-    if (existing !== undefined) {
-      return existing;
+    if (existing !== undefined && now < existing.deadline) {
+      return existing.promise;
     }
-    const lookup = this.keyring()
-      .storedWrap(userId)
-      .then(
-        (wrap) => wrap !== null,
-        () => "unknown" as const,
-      )
-      .finally(() => {
-        if (this.inFlightWrap.get(userId) === lookup) {
-          this.inFlightWrap.delete(userId);
-        }
-      });
-    this.inFlightWrap.set(userId, lookup);
-    return lookup;
+    const entry = {
+      deadline: now + WRAP_LOOKUP_MS,
+      promise: this.keyring()
+        .storedWrap(userId)
+        .then(
+          (wrap) => wrap !== null,
+          () => "unknown" as const,
+        ),
+    };
+    entry.promise = entry.promise.finally(() => {
+      if (this.inFlightWrap.get(userId) === entry) {
+        this.inFlightWrap.delete(userId);
+      }
+    });
+    this.inFlightWrap.set(userId, entry);
+    return entry.promise;
   }
 
   getAvailableUnlockOptions$(
