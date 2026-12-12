@@ -114,4 +114,47 @@ describe("WebLockComponentService (Krotri keyring)", () => {
       jest.useRealTimers();
     }
   });
+
+  it("shares an in-flight wrap lookup across overlapping refreshes and cancels timers on unsubscribe", async () => {
+    jest.useFakeTimers();
+    try {
+      let resolveWrap!: (value: { keyVersion: number }) => void;
+      storedWrap.mockClear().mockReturnValue(
+        new Promise((resolve) => {
+          resolveWrap = resolve;
+        }),
+      );
+      const decryption = mock<UserDecryptionOptionsServiceAbstraction>();
+      decryption.userDecryptionOptionsById$.mockReturnValue(of({ hasMasterPassword: true } as any));
+      const prf = mock<WebAuthnPrfUnlockService>();
+      prf.isPrfUnlockAvailable.mockResolvedValue(false);
+      TestBed.resetTestingModule();
+      TestBed.configureTestingModule({
+        providers: [
+          WebLockComponentService,
+          { provide: UserDecryptionOptionsServiceAbstraction, useValue: decryption },
+          { provide: WebAuthnPrfUnlockService, useValue: prf },
+          { provide: VaultKeyringService, useValue: { storedWrap } },
+        ],
+      });
+      const service = TestBed.inject(WebLockComponentService);
+
+      const first = firstValueFrom(service.getAvailableUnlockOptions$(userId));
+      const canceled = jest.fn();
+      const sub = service.getAvailableUnlockOptions$(userId).subscribe(canceled);
+      await jest.advanceTimersByTimeAsync(2500);
+
+      // Both subscribers share a single in-flight storedWrap request.
+      expect(storedWrap).toHaveBeenCalledTimes(1);
+      sub.unsubscribe();
+
+      resolveWrap({ keyVersion: 1 });
+      const got = await first;
+      expect(got?.keyring).toEqual({ enabled: true });
+      expect(canceled).not.toHaveBeenCalled();
+      expect(jest.getTimerCount()).toBe(0);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
 });

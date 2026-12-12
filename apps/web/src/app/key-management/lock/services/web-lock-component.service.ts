@@ -55,24 +55,26 @@ export class WebLockComponentService implements LockComponentService {
     );
   }
 
-  private async wrapState(userId: UserId): Promise<boolean | "unknown"> {
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const stalled = new Promise<"unknown">((resolve) => {
-      timer = setTimeout(() => resolve("unknown"), WRAP_LOOKUP_MS);
-    });
-    try {
-      return await Promise.race([
-        this.keyring()
-          .storedWrap(userId)
-          .then(
-            (wrap) => wrap !== null,
-            () => "unknown" as const,
-          ),
-        stalled,
-      ]);
-    } finally {
-      clearTimeout(timer);
+  private readonly inFlightWrap = new Map<UserId, Promise<boolean | "unknown">>();
+
+  private fetchWrap(userId: UserId): Promise<boolean | "unknown"> {
+    const existing = this.inFlightWrap.get(userId);
+    if (existing !== undefined) {
+      return existing;
     }
+    const lookup = this.keyring()
+      .storedWrap(userId)
+      .then(
+        (wrap) => wrap !== null,
+        () => "unknown" as const,
+      )
+      .finally(() => {
+        if (this.inFlightWrap.get(userId) === lookup) {
+          this.inFlightWrap.delete(userId);
+        }
+      });
+    this.inFlightWrap.set(userId, lookup);
+    return lookup;
   }
 
   getAvailableUnlockOptions$(
@@ -83,42 +85,63 @@ export class WebLockComponentService implements LockComponentService {
       this.userDecryptionOptionsService.userDecryptionOptionsById$(userId),
       defer(() => this.webAuthnPrfUnlockService.isPrfUnlockAvailable(userId)),
     ]).pipe(
-      switchMap(async ([userDecryptionOptions, prfAvailable]) => {
-        let wrap: boolean | "unknown" | undefined;
-        if (KY_BRAND.id === "krotri") {
-          // The web lock renders PRF inside its master-password panel, not as a standalone option.
-          wrap =
-            preferLocal && userDecryptionOptions.hasMasterPassword
-              ? "unknown"
-              : await this.wrapState(userId);
-        }
-        // A failed lookup (offline, a server error) must not log a keyring-only account out:
-        // without a master password, keep the keyring option, which retries on use.
-        const keyring =
-          wrap === undefined
-            ? undefined
-            : {
-                enabled:
-                  wrap === true || (wrap === "unknown" && !userDecryptionOptions.hasMasterPassword),
+      switchMap(
+        ([userDecryptionOptions, prfAvailable]) =>
+          new Observable<UnlockOptions | null>((subscriber) => {
+            let active = true;
+            let timer: ReturnType<typeof setTimeout> | undefined;
+            const emit = (wrap: boolean | "unknown" | undefined) => {
+              if (!active) {
+                return;
+              }
+              active = false;
+              clearTimeout(timer);
+              // A failed lookup (offline, a server error) must not log a keyring-only account out:
+              // without a master password, keep the keyring option, which retries on use.
+              const keyring =
+                wrap === undefined
+                  ? undefined
+                  : {
+                      enabled:
+                        wrap === true ||
+                        (wrap === "unknown" && !userDecryptionOptions.hasMasterPassword),
+                    };
+              const unlockOpts: UnlockOptions = {
+                masterPassword: {
+                  enabled: userDecryptionOptions.hasMasterPassword,
+                },
+                pin: {
+                  enabled: false,
+                },
+                biometrics: {
+                  enabled: false,
+                  biometricsStatus: BiometricsStatus.PlatformUnsupported,
+                },
+                prf: {
+                  enabled: prfAvailable,
+                },
+                ...(keyring ? { keyring } : {}),
               };
-        const unlockOpts: UnlockOptions = {
-          masterPassword: {
-            enabled: userDecryptionOptions.hasMasterPassword,
-          },
-          pin: {
-            enabled: false,
-          },
-          biometrics: {
-            enabled: false,
-            biometricsStatus: BiometricsStatus.PlatformUnsupported,
-          },
-          prf: {
-            enabled: prfAvailable,
-          },
-          ...(keyring ? { keyring } : {}),
-        };
-        return unlockOpts;
-      }),
+              subscriber.next(unlockOpts);
+              subscriber.complete();
+            };
+
+            if (KY_BRAND.id !== "krotri") {
+              emit(undefined);
+            } else if (preferLocal && userDecryptionOptions.hasMasterPassword) {
+              // The web lock renders PRF inside its master-password panel, not as a standalone option.
+              emit("unknown");
+            } else {
+              timer = setTimeout(() => emit("unknown"), WRAP_LOOKUP_MS);
+              void this.fetchWrap(userId).then(emit);
+            }
+
+            return () => {
+              active = false;
+              clearTimeout(timer);
+            };
+          }),
+      ),
     );
   }
 }

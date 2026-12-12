@@ -2,7 +2,7 @@ import { ComponentFixture, TestBed, fakeAsync, tick } from "@angular/core/testin
 import { FormBuilder, ReactiveFormsModule } from "@angular/forms";
 import { ActivatedRoute, Router } from "@angular/router";
 import { mock } from "jest-mock-extended";
-import { EMPTY, Subject, firstValueFrom, of } from "rxjs";
+import { EMPTY, Observable, Subject, firstValueFrom, of } from "rxjs";
 import { ZXCVBNResult } from "zxcvbn";
 
 import { JslibModule } from "@bitwarden/angular/jslib.module";
@@ -963,6 +963,59 @@ describe("LockComponent", () => {
       tick(0);
 
       expect(setDefaultSpy).not.toHaveBeenCalled();
+    }));
+
+    it("does not overlap slow unlock option refreshes and unsubscribes on destroy", fakeAsync(() => {
+      component.loading = false;
+      component.activeAccount = { id: userId } as Account;
+      component.activeUnlockOption = UnlockOption.MasterPassword;
+      component.unlockOptions = {
+        masterPassword: { enabled: true },
+        pin: { enabled: false },
+        biometrics: { enabled: false, biometricsStatus: BiometricsStatus.PlatformUnsupported },
+        prf: { enabled: false },
+        keyring: { enabled: false },
+      };
+
+      const tracked$ = new Subject<UnlockOptions | null>();
+      let activeSubscriptions = 0;
+      mockLockComponentService.getAvailableUnlockOptions$.mockImplementation(
+        () =>
+          new Observable<UnlockOptions | null>((subscriber) => {
+            activeSubscriptions += 1;
+            const sub = tracked$.subscribe(subscriber);
+            return () => {
+              activeSubscriptions -= 1;
+              sub.unsubscribe();
+            };
+          }),
+      );
+
+      component["listenForUnlockOptionsChanges"]();
+      tick(0);
+      tick(1000);
+      tick(1000);
+
+      // Slow lookup (> 1s) must not be overlapped by the 1s poll timer.
+      expect(mockLockComponentService.getAvailableUnlockOptions$).toHaveBeenCalledTimes(1);
+      expect(activeSubscriptions).toBe(1);
+
+      tracked$.next({
+        masterPassword: { enabled: true },
+        pin: { enabled: false },
+        biometrics: { enabled: false, biometricsStatus: BiometricsStatus.PlatformUnsupported },
+        prf: { enabled: false },
+        keyring: { enabled: true },
+      });
+      tick(0);
+      expect(component.unlockOptions?.keyring).toEqual({ enabled: true });
+
+      // Next poll starts a fresh request, which must unsubscribe on component destroy.
+      tick(1000);
+      expect(mockLockComponentService.getAvailableUnlockOptions$).toHaveBeenCalledTimes(2);
+      expect(activeSubscriptions).toBe(1);
+      component.ngOnDestroy();
+      expect(activeSubscriptions).toBe(0);
     }));
   });
 });
