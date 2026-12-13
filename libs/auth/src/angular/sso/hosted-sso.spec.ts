@@ -157,6 +157,9 @@ describe("Hosted Krotri SSO-first flow", () => {
         queryParams: { identifier: HOSTED_SSO_IDENTIFIER },
         replaceUrl: true,
       });
+      expect(fixture.nativeElement.querySelector('picture img[alt=""]')?.getAttribute("src")).toBe(
+        "images/krotri-loader.svg",
+      );
       expect(fixture.nativeElement.querySelector('[data-testid="login-email-input"]')).toBeNull();
       expect(
         fixture.nativeElement.querySelector('[data-testid="login-master-password-input"]'),
@@ -346,6 +349,11 @@ describe("Hosted Krotri SSO-first flow", () => {
         { sameWindow: true },
       );
       expect(fixture.nativeElement.querySelector('input[formcontrolname="identifier"]')).toBeNull();
+      expect(
+        fixture.nativeElement
+          .querySelector('picture source[media="(prefers-reduced-motion: reduce)"]')
+          ?.getAttribute("srcset"),
+      ).toBe("images/krotri-still.svg");
     });
 
     it("forces HOSTED_SSO_IDENTIFIER even if another identifier query param is supplied", async () => {

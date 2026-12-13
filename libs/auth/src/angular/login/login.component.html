@@ -3,8 +3,7 @@
     *ngIf="hostedSsoState !== 'failed' && hostedSsoState !== 'signed_out'"
     class="tw-text-center"
   >
-    <bit-icon name="bwi-spinner" class="bwi-spin" [ariaLabel]="'loading' | i18n"></bit-icon>
-    {{ "loading" | i18n }}
+    <ky-login-loader />
   </div>
   <ng-container *ngIf="hostedSsoState === 'failed' || hostedSsoState === 'signed_out'">
     <p *ngIf="hostedSsoState === 'failed'" role="alert" class="tw-text-center tw-text-main tw-m-0">

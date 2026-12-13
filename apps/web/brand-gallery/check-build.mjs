@@ -42,6 +42,13 @@ if (
   failures.push("index.html does not load css/vaultwarden.css");
 }
 
+if (krotri) {
+  const loader = read("index.html").split("<app-root>")[1]?.split("</app-root>")[0] ?? "";
+  if (!loader.includes(own.name) || !loader.includes("Checking your session")) {
+    failures.push("Hosted sign-in is missing the app name or session status");
+  }
+}
+
 const branded = /(?:\.html|\.svg|^manifest\.json|^locales\/.+\.json)$/;
 const files = readdirSync(dir, { recursive: true })
   .map((f) => relative(dir, join(dir, f)))

@@ -1177,3 +1177,36 @@ ky-content-footer {
   background: linear-gradient(180deg, var(--sidebar-start), var(--sidebar-end));
   border: 1px solid var(--line);
 }
+
+/* Keep the mark stationary as the startup page gives way to the SSO card. */
+.ky-login-loader {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  text-align: center;
+  font:
+    400 14px/20px "Space Grotesk",
+    system-ui,
+    sans-serif;
+  color: var(--ink-muted);
+  background: var(--bg);
+}
+
+.ky-login-loader strong {
+  margin: 16px 0 4px;
+  font-size: 20px;
+  line-height: 26px;
+  font-weight: 600;
+  color: var(--ink-strong);
+}
+
+/* The hosted index can paint before theme_head applies the saved palette. */
+:root:not([data-ky-theme]) .ky-login-loader {
+  color-scheme: light dark;
+  --ink-strong: light-dark(#1b1e2b, #eff1f7);
+  --ink-muted: light-dark(#555968, #bac0d0);
+  background: light-dark(#f3f4f7, #1e212b);
+}

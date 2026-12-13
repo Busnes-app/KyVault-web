@@ -4,6 +4,8 @@ import { NgModule } from "@angular/core";
 import { FormsModule } from "@angular/forms";
 import { BrowserAnimationsModule } from "@angular/platform-browser/animations";
 
+import { KyLoginLoaderComponent } from "@bitwarden/components";
+
 import { AppComponent } from "./app.component";
 import { CoreModule } from "./core";
 import { OssRoutingModule } from "./oss-routing.module";
@@ -18,6 +20,7 @@ import { WildcardRoutingModule } from "./wildcard-routing.module";
  */
 @NgModule({
   imports: [
+    KyLoginLoaderComponent,
     OssModule,
     BrowserAnimationsModule,
     FormsModule,

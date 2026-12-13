@@ -15,7 +15,9 @@ const config = require(path.resolve(__dirname, "config.js"));
 const pjson = require(path.resolve(__dirname, "package.json"));
 
 // Build flavour: KY_BRAND=krotri is the hosted Krotri build; anything else is Ky (self-hosted).
-const { KY_BRAND, BRANDED_ASSET, krotriText } = require(path.resolve(__dirname, "brand.js"));
+const { KY_BRAND, BRANDED_ASSET, krotriText, krotriVault } = require(
+  path.resolve(__dirname, "brand.js"),
+);
 
 // The Krotri build is served with `Integrity-Policy: blocked-destinations=(script)`
 // (KyVault-backend), so every script carries SHA-384 SRI, lazy chunks included, and the keyring's
@@ -41,9 +43,23 @@ class KrotriBrandPlugin {
           stage: webpack.Compilation.PROCESS_ASSETS_STAGE_OPTIMIZE_TRANSFER,
         },
         (assets) => {
+          const loader = path.resolve(
+            __dirname,
+            "../../libs/components/src/ky-busnes/ky-login-loader.component.html",
+          );
+          compilation.fileDependencies.add(loader);
+          const loadingMarkup = fs
+            .readFileSync(loader, "utf8")
+            .replace("{{ brandName }}", krotriVault.name);
           for (const file of Object.keys(assets).filter((f) => BRANDED_ASSET.test(f))) {
             const text = assets[file].source().toString();
-            const out = krotriText(file, text);
+            let out = krotriText(file, text);
+            if (file === "index.html") {
+              out = out.replace(
+                /<app-root>[\s\S]*?<\/app-root>/,
+                `<app-root>${loadingMarkup}</app-root>`,
+              );
+            }
             if (out !== text) {
               compilation.updateAsset(file, new webpack.sources.RawSource(out));
             }
