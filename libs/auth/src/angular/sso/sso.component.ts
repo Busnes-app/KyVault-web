@@ -42,6 +42,7 @@ import {
   FormFieldModule,
   IconButtonModule,
   IconModule,
+  KyLoginLoaderComponent,
   LinkModule,
   ToastService,
 } from "@bitwarden/components";
@@ -77,6 +78,7 @@ interface QueryParams {
     FormFieldModule,
     IconButtonModule,
     IconModule,
+    KyLoginLoaderComponent,
     LinkModule,
     JslibModule,
     ReactiveFormsModule,

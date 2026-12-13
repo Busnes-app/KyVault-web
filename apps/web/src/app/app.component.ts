@@ -20,12 +20,12 @@ import { ConfigService } from "@bitwarden/common/platform/abstractions/config/co
 import { PlatformUtilsService } from "@bitwarden/common/platform/abstractions/platform-utils.service";
 import { StateService } from "@bitwarden/common/platform/abstractions/state.service";
 import { ServerNotificationsService } from "@bitwarden/common/platform/server-notifications";
-import { StateEventRunnerService } from "@bitwarden/common/platform/state";
 import { KY_BRAND } from "@bitwarden/common/platform/theming/ky-brand";
 import { CipherService } from "@bitwarden/common/vault/abstractions/cipher.service";
 import { InternalFolderService } from "@bitwarden/common/vault/abstractions/folder/folder.service.abstraction";
 import { DialogService, RouterFocusManagerService, ToastService } from "@bitwarden/components";
 import { KeyService, BiometricStateService } from "@bitwarden/key-management";
+import { StateEventRunnerService } from "@bitwarden/state";
 import { LockService, LockSource } from "@bitwarden/unlock";
 
 const BroadcasterSubscriptionId = "AppComponent";
@@ -45,6 +45,7 @@ export class AppComponent implements OnDestroy, OnInit {
   private destroy$ = new Subject<void>();
 
   loading = false;
+  protected readonly krotri = KY_BRAND.id === "krotri";
   protected readonly brandName = KY_BRAND.name;
 
   constructor(

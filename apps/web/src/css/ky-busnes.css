@@ -1177,3 +1177,19 @@ ky-content-footer {
   background: linear-gradient(180deg, var(--sidebar-start), var(--sidebar-end));
   border: 1px solid var(--line);
 }
+
+/* Keep the mark stationary as the startup page gives way to the SSO card. */
+.ky-login-loader {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  display: grid;
+  place-items: center;
+  background: var(--bg);
+}
+
+/* The hosted index can paint before theme_head applies the saved palette. */
+:root:not([data-ky-theme]) .ky-login-loader {
+  color-scheme: light dark;
+  background: light-dark(#f3f4f7, #1e212b);
+}
