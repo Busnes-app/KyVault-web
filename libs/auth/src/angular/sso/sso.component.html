@@ -1,7 +1,7 @@
 <form [formGroup]="formGroup" [bitSubmit]="submit" class="tw-container">
   <div *ngIf="loggingIn || hostedSsoOnly">
     @if (hostedSsoOnly) {
-      <ky-login-loader>{{ "loading" | i18n }}</ky-login-loader>
+      <ky-login-loader />
     } @else {
       <bit-icon name="bwi-spinner" class="bwi-spin" [ariaLabel]="'loading' | i18n"></bit-icon>
       {{ "loading" | i18n }}

@@ -28,4 +28,4 @@ function krotriText(file, text) {
   return text.replace(/#[0-9a-f]{6}\b/gi, (hex) => BUSNES_TO_HEATHER[hex.toLowerCase()] ?? hex);
 }
 
-module.exports = { KY_BRAND, BRANDED_ASSET, krotriText };
+module.exports = { KY_BRAND, BRANDED_ASSET, krotriText, krotriVault };
