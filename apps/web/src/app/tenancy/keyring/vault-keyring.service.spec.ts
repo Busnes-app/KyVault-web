@@ -410,7 +410,6 @@ wasm("Vault keyring unlock (real X-Wing WASM, real SDK, real ApiService)", () =>
     ForceSetPasswordReason.WeakMasterPassword,
     ForceSetPasswordReason.AdminForcePasswordReset,
     ForceSetPasswordReason.TdeOffboarding,
-    ForceSetPasswordReason.TdeOffboardingUntrustedDevice,
   ])(
     "a keyring unlock keeps a pending password-change requirement (%s) for authGuard",
     async (reason) => {
@@ -431,11 +430,11 @@ wasm("Vault keyring unlock (real X-Wing WASM, real SDK, real ApiService)", () =>
   );
 
   it.each([
-    ForceSetPasswordReason.TdeOffboarding,
-    ForceSetPasswordReason.TdeOffboardingUntrustedDevice,
+    [ForceSetPasswordReason.TdeOffboarding, "/set-initial-password"],
+    [ForceSetPasswordReason.TdeOffboardingUntrustedDevice, "/vault"],
   ])(
-    "unlocking an existing wrap with %s redirects /vault to /set-initial-password through authGuard",
-    async (reason) => {
+    "unlocking an existing wrap with %s lands /vault on %s through authGuard",
+    async (reason, landing) => {
       const server = backend();
       const mem = memoryStore();
       const status$ = new BehaviorSubject(AuthenticationStatus.Locked);
@@ -502,13 +501,15 @@ wasm("Vault keyring unlock (real X-Wing WASM, real SDK, real ApiService)", () =>
 
       await expect(service.land(userId, false)).resolves.toEqual({ kind: "unlocked" });
       expect(status$.value).toBe(AuthenticationStatus.Unlocked);
-      expect(reason$.value).toBe(reason);
+      expect(reason$.value).toBe(landing === "/vault" ? ForceSetPasswordReason.None : reason);
 
       const harness = await RouterTestingHarness.create();
       await harness.navigateByUrl("/vault");
-      expect(TestBed.inject(Router).url).toBe("/set-initial-password");
-      await harness.navigateByUrl("/vault?next=set-initial-password#set-initial-password");
-      expect(TestBed.inject(Router).url).toBe("/set-initial-password");
+      expect(TestBed.inject(Router).url).toBe(landing);
+      if (landing !== "/vault") {
+        await harness.navigateByUrl("/vault?next=set-initial-password#set-initial-password");
+        expect(TestBed.inject(Router).url).toBe(landing);
+      }
     },
   );
 
