@@ -21,6 +21,8 @@ const theme = krotri
   ? { pair: "heather", light: "#5b4482", dark: "#baa6e3" }
   : { pair: "busnes", light: "#bf3f18", dark: "#f5865f" };
 
+const rgbOf = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+
 const HOSTED_SSO_IDENTIFIER = "00000000-01DC-01DC-01DC-000000000000";
 
 const user = { email: `gallery-${Date.now()}@example.com`, password: "Gallery-brand-check-2026!" };
@@ -67,6 +69,22 @@ async function checkBrand(page, scheme) {
     getComputedStyle(document.documentElement).getPropertyValue("--accent").trim(),
   );
   expect(accent).toBe(theme[scheme]);
+  // Upstream illustrations draw with these tokens; unbridged, they stay Bitwarden blue.
+  const art = await page.evaluate(() =>
+    ["outline", "logo"].map((t) =>
+      getComputedStyle(document.documentElement)
+        .getPropertyValue(`--color-illustration-${t}`)
+        .trim(),
+    ),
+  );
+  expect(art).toEqual(Array(2).fill(rgbOf(theme[scheme]).join(" ")));
+}
+
+// Illustrations (empty vault, report cards) draw their outline in the accent.
+async function checkIllustration(page, scheme) {
+  const outline = page.locator("bit-svg .tw-fill-illustration-outline").first();
+  await expect(outline).toBeVisible();
+  await expect(outline).toHaveCSS("fill", `rgb(${rgbOf(theme[scheme]).join(", ")})`);
 }
 
 // Signed-in shell: one legal footer, the last child of the main column, never in the sidebar.
@@ -162,6 +180,7 @@ for (const scheme of ["light", "dark"]) {
       await expect(page.getByRole("heading", { name: "All vaults", level: 1 })).toBeVisible();
       await checkBrand(page, scheme);
       await checkFooter(page);
+      await checkIllustration(page, scheme);
       await shot(page, `${label}-vault`);
 
       await page.goto("/#/settings/account");
@@ -169,6 +188,28 @@ for (const scheme of ["light", "dark"]) {
       await checkBrand(page, scheme);
       await checkFooter(page);
       await shot(page, `${label}-settings`);
+
+      await page.goto("/#/settings/appearance");
+      // Every theme swatch is painted; a pair without preview colours renders blank.
+      const swatches = page.locator(".ky-appearance-preview");
+      await expect(swatches).toHaveCount(6);
+      const unpainted = await swatches.evaluateAll((els) =>
+        els
+          .filter((el) => !getComputedStyle(el).getPropertyValue("--ky-preview-accent").trim())
+          .map((el) => el.dataset.kyPreview),
+      );
+      expect(unpainted).toEqual([]);
+      await shot(page, `${label}-appearance`);
+
+      await page.goto("/#/reports");
+      await expect(page.getByRole("heading", { name: "Reports", level: 1 })).toBeVisible();
+      await checkIllustration(page, scheme);
+      // The art's accent outline needs a backdrop that is not the accent.
+      await expect(page.locator("app-report-card .tw-bg-background-alt2").first()).not.toHaveCSS(
+        "background-color",
+        `rgb(${rgbOf(theme[scheme]).join(", ")})`,
+      );
+      await shot(page, `${label}-reports`);
       await context.close();
     });
   }
