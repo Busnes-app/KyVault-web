@@ -82,17 +82,19 @@
       <bit-hint>{{ "languageDesc" | i18n }}</bit-hint>
     </bit-form-field>
 
-    <div class="tw-flex tw-items-start tw-gap-1.5">
-      <bit-form-control>
-        <input type="checkbox" bitCheckbox formControlName="enableFavicons" />
-        <bit-label>
-          {{ "showIconsChangePasswordUrls" | i18n }}
-        </bit-label>
-      </bit-form-control>
-      <div class="-tw-mt-0.5">
-        <vault-permit-cipher-details-popover></vault-permit-cipher-details-popover>
+    @if (faviconsOffered) {
+      <div class="tw-flex tw-items-start tw-gap-1.5">
+        <bit-form-control>
+          <input type="checkbox" bitCheckbox formControlName="enableFavicons" />
+          <bit-label>
+            {{ "showIconsChangePasswordUrls" | i18n }}
+          </bit-label>
+        </bit-form-control>
+        <div class="-tw-mt-0.5">
+          <vault-permit-cipher-details-popover></vault-permit-cipher-details-popover>
+        </div>
       </div>
-    </div>
+    }
 
     <div class="tw-flex tw-items-start tw-gap-1.5">
       <bit-form-control>

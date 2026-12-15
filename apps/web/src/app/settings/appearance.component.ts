@@ -8,6 +8,7 @@ import { FeatureFlag } from "@bitwarden/common/enums/feature-flag.enum";
 import { ConfigService } from "@bitwarden/common/platform/abstractions/config/config.service";
 import { I18nService } from "@bitwarden/common/platform/abstractions/i18n.service";
 import { Utils } from "@bitwarden/common/platform/misc/utils";
+import { KY_BRAND } from "@bitwarden/common/platform/theming/ky-brand";
 import { KY_THEME_CHOICE_GROUPS, KyThemeChoice } from "@bitwarden/common/platform/theming/ky-theme";
 import { BreadcrumbsModule } from "@bitwarden/components";
 import {
@@ -40,6 +41,8 @@ type LocaleOption = {
 export class AppearanceComponent implements OnInit {
   protected readonly kyThemeService = inject(KyThemeService);
   protected readonly themeChoiceGroups = KY_THEME_CHOICE_GROUPS;
+  /** Hosted Krotri never shows website icons, so it offers no switch for them. */
+  protected readonly faviconsOffered = KY_BRAND.id !== "krotri";
 
   readonly localeOptions: LocaleOption[];
 

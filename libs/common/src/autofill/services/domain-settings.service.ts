@@ -37,6 +37,7 @@ import {
   StateProvider,
   UserKeyDefinition,
 } from "../../platform/state";
+import { KY_BRAND } from "../../platform/theming/ky-brand";
 import { UserId } from "../../types/guid";
 import { DEFAULT_FILL_ASSIST_RULES_URL, LEGACY_DEFAULT_FILL_ASSIST_RULES_URLS } from "../constants";
 import { FormContent, TargetingRulesByDomain } from "../types";
@@ -251,7 +252,11 @@ export class DefaultDomainSettingsService implements DomainSettingsService {
     private authService: AuthService,
   ) {
     this.showFaviconsState = this.stateProvider.getGlobal(SHOW_FAVICONS);
-    this.showFavicons$ = this.showFaviconsState.state$.pipe(map((x) => x ?? true));
+    // Hosted Krotri serves no website icons: fetching one sends a saved site's domain off the device.
+    this.showFavicons$ =
+      KY_BRAND.id === "krotri"
+        ? of(false)
+        : this.showFaviconsState.state$.pipe(map((x) => x ?? true));
 
     this.neverDomainsState = this.stateProvider.getGlobal(NEVER_DOMAINS);
     this.neverDomains$ = this.neverDomainsState.state$.pipe(map((x) => x ?? null));
