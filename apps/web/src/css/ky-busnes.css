@@ -179,6 +179,16 @@
   --color-hover-default: var(--ky-panel-hover-rgb);
   --color-hover-contrast: var(--ky-button-text-rgb);
 
+  /* Illustrations, mock-ups and logo fills: one accent family per palette */
+  --color-illustration-outline: var(--ky-accent-rgb);
+  --color-illustration-bg-primary: var(--ky-accent-soft-rgb);
+  --color-illustration-bg-secondary: var(--ky-accent-300-rgb);
+  --color-illustration-bg-tertiary: var(--ky-panel-rgb);
+  --color-illustration-tertiary: var(--ky-accent-300-rgb);
+  --color-illustration-logo: var(--ky-accent-rgb);
+  --color-bw-blue: var(--ky-accent-rgb);
+  --color-marketing-logo: var(--ky-ink-strong-rgb);
+
   /* Semantic Figma tokens (direct CSS colors) */
   --color-bg-white: var(--panel);
   --color-bg-dark: var(--ink-strong);
@@ -573,6 +583,11 @@ bit-layout > main {
   font-size: var(--ky-type-meta);
 }
 
+/* Report card art sits on the page colour: on a solid accent strip its accent outline vanishes. */
+app-report-card .tw-bg-background-alt2 {
+  background-color: var(--bg);
+}
+
 .ky-appearance-preview {
   position: relative;
   display: block;
@@ -628,6 +643,17 @@ bit-layout > main {
   --ky-preview-dark-sidebar: #1f2b2e;
   --ky-preview-dark-ink: #f2efe8;
   --ky-preview-dark-accent: #f5865f;
+}
+
+[data-ky-preview="heather-pair"] {
+  --ky-preview-bg: #f3f4f7;
+  --ky-preview-sidebar: #e9ebf0;
+  --ky-preview-ink: #1b1e2b;
+  --ky-preview-accent: #5b4482;
+  --ky-preview-dark-bg: #1e212b;
+  --ky-preview-dark-sidebar: #232632;
+  --ky-preview-dark-ink: #eff1f7;
+  --ky-preview-dark-accent: #baa6e3;
 }
 
 [data-ky-preview="matter-pair"] {
