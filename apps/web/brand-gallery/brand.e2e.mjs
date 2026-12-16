@@ -214,3 +214,45 @@ for (const scheme of ["light", "dark"]) {
     });
   }
 }
+
+// Hosted Krotri loads no website icons: each icon request names a saved site's domain. The Ky
+// build does load one, which shows this check would see an icon request if Krotri made it.
+test(`${own.brand} website icons`, async ({ browser }) => {
+  const context = await browser.newContext({ viewport: viewports.desktop });
+  const page = await context.newPage();
+  const iconRequests = [];
+  page.on("request", (req) => {
+    if (
+      /\/icons\/[^/]+\/icon\.png|icons\.duckduckgo\.com|icons\.bitwarden\.net|favicons/.test(
+        req.url(),
+      )
+    ) {
+      iconRequests.push(req.url());
+    }
+  });
+
+  await signUp(page, `gallery-icons-${Date.now()}@example.com`, user.password);
+  const skip = page.getByRole("button", { name: "Skip" });
+  await skip.waitFor({ timeout: 15_000 }).then(
+    () => skip.click(),
+    () => {},
+  );
+  await page.getByRole("button", { name: "Add", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Login" }).click();
+  await page.getByLabel(/Item name/).fill("Example");
+  await page
+    .getByLabel(/Website \(URI\)/)
+    .first()
+    .fill("https://example.com");
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("button", { name: "Example", exact: true }).first()).toBeVisible();
+  await page.waitForLoadState("networkidle");
+
+  if (krotri) {
+    expect(iconRequests).toEqual([]);
+  } else {
+    expect(iconRequests.some((url) => url.includes("/icons/example.com/icon.png"))).toBe(true);
+  }
+  await context.close();
+});
