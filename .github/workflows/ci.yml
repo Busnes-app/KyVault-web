@@ -134,6 +134,8 @@ jobs:
         run: node apps/web/brand-gallery/check-build.mjs apps/web/build
 
       # The client refuses plain-HTTP servers, so the server gets a throwaway certificate.
+      # Pulled through mirror.gcr.io (Docker Hub's Google mirror, as the self-hosted runners use);
+      # the digest pin makes it the same image as Docker Hub's.
       - name: Start a vault server
         run: |
           tls="$RUNNER_TEMP/tls"
@@ -146,7 +148,7 @@ jobs:
             -e ROCKET_TLS='{certs="/ssl/cert.pem",key="/ssl/key.pem"}' \
             -e WEB_VAULT_FOLDER=/web-vault -e SIGNUPS_ALLOWED=true \
             -e DOMAIN=https://localhost:8443 -e I_REALLY_WANT_VOLATILE_STORAGE=true \
-            vaultwarden/server:1.37.5@sha256:4fe17f415f90087377d37c755e0ea3cf189dcc6794e49cdd2a9adbb4937d9e1f
+            mirror.gcr.io/vaultwarden/server:1.37.5@sha256:4fe17f415f90087377d37c755e0ea3cf189dcc6794e49cdd2a9adbb4937d9e1f
           timeout 60 bash -c 'until curl -skf https://localhost:8443/alive; do sleep 1; done'
 
       - name: Install Chromium
