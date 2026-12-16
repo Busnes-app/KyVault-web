@@ -48,6 +48,23 @@ describe("KyVault display name", () => {
     }
   });
 
+  it("keeps Bitwarden and Vaultwarden logos and names off the connector pages", () => {
+    for (const path of [
+      "connectors/redirect.html",
+      "connectors/sso.html",
+      "connectors/webauthn.html",
+      "connectors/webauthn-fallback.html",
+      "connectors/webauthn-mobile.html",
+      "connectors/platform/proxy-cookie-redirect.html",
+    ]) {
+      const page = src(path);
+      expect([path, /Bitwarden|logo-(dark|white)@2x|images\/icons\//.test(page)]).toEqual([
+        path,
+        false,
+      ]);
+    }
+  });
+
   it("rewrites the Ky copy for a Krotri build (webpack KrotriBrandPlugin)", () => {
     // eslint-disable-next-line @typescript-eslint/no-require-imports
     const { BRANDED_ASSET, krotriText } = require("../../brand.js");
@@ -56,6 +73,8 @@ describe("KyVault display name", () => {
       "index.html",
       "404.html",
       "connectors/duo-redirect.html",
+      "connectors/sso.html",
+      "connectors/webauthn-mobile.html",
       "images/logo.svg",
       "images/logo-white.svg",
       "images/kyvault-mark.svg",
