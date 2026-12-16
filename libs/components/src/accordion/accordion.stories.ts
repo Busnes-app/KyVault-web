@@ -78,6 +78,23 @@ export const WithStartIcon: Story = {
   args: { open: false },
 };
 
+export const WithStartSlot: Story = {
+  render: (args) => ({
+    props: args,
+    template: /*html*/ `
+      <bit-accordion
+        title="Advanced settings"
+        subtitle="Additional configurations for custom settings"
+        [(open)]="open"
+      >
+        <img slot="start" src="images/kyvault-mark.svg" alt="" class="tw-size-12 tw-shrink-0" />
+        <span>Content area with an image in the start slot, in place of an icon tile.</span>
+      </bit-accordion>
+    `,
+  }),
+  args: { open: false },
+};
+
 export const WithEndSlot: Story = {
   render: (args) => ({
     props: args,

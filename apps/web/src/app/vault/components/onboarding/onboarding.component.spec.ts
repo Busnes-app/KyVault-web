@@ -80,4 +80,14 @@ describe("OnboardingComponent", () => {
       expect((onboarding as any).open()).toBe(false);
     });
   });
+
+  // The header tile is the product mark (Krotri builds recolour it), never Bitwarden's shield.
+  it("shows the product mark in the header tile, not an icon-font glyph", () => {
+    setupWithCompletion(false, false, false);
+    const el: HTMLElement = fixture.nativeElement;
+    const mark = el.querySelector<HTMLImageElement>('[data-testid="onboarding-mark"]');
+    expect(mark?.getAttribute("src")).toBe("images/kyvault-mark.svg");
+    expect(el.querySelector("bit-icon-tile")).toBeNull();
+    expect(el.querySelector(".bwi-shield")).toBeNull();
+  });
 });

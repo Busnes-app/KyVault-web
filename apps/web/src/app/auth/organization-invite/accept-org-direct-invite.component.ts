@@ -10,6 +10,7 @@ import {
 } from "@bitwarden/common/auth/organization-invite";
 import { getUserId } from "@bitwarden/common/auth/services/account.service";
 import { I18nService } from "@bitwarden/common/platform/abstractions/i18n.service";
+import { KY_BRAND } from "@bitwarden/common/platform/theming/ky-brand";
 import { IconModule, ToastService } from "@bitwarden/components";
 import { I18nPipe } from "@bitwarden/ui-common";
 
@@ -26,6 +27,8 @@ export class AcceptOrgDirectInviteComponent implements OnInit {
   private readonly organizationInviteService = inject(OrganizationInviteService);
   private readonly accountService = inject(AccountService);
   private readonly toastService = inject(ToastService);
+
+  protected readonly brandName = KY_BRAND.name;
 
   private readonly failedMessage = "inviteAcceptFailed";
 

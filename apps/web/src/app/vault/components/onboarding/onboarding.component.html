@@ -1,4 +1,14 @@
 <bit-accordion [title]="title()" [subtitle]="subtitle()" [startIcon]="startIcon()" [(open)]="open">
+  @if (!startIcon()) {
+    <!-- The product mark, as in the header; Krotri builds recolour it (apps/web/brand.js). -->
+    <img
+      slot="start"
+      src="images/kyvault-mark.svg"
+      alt=""
+      class="tw-size-12 tw-shrink-0"
+      data-testid="onboarding-mark"
+    />
+  }
   @if (tasks().length > 0) {
     <bit-badge variant="primary" startIcon="bwi-clock" slot="end">
       {{ "onboardingTasksComplete" | i18n: amountCompleted() : tasks().length }}
