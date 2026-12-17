@@ -1236,3 +1236,24 @@ ky-content-footer {
   --ink-muted: light-dark(#555968, #bac0d0);
   background: light-dark(#f3f4f7, #1e212b);
 }
+
+/* "Code not verified" notice on the hosted key pages: the suite's shared box (KyIdentity's look,
+   ky-code-notice in every hosted Krotri app), from the palette tokens so it follows the theme. */
+.ky-code-notice {
+  box-sizing: border-box;
+  width: 100%;
+  margin: 1rem 0 0;
+  padding: 0.75rem 1rem;
+  border: 1px solid rgb(var(--color-primary-600) / 0.3);
+  border-radius: 6px;
+  background: rgb(var(--color-primary-100));
+  color: rgb(var(--color-text-muted));
+  font-size: 0.8125rem;
+  line-height: 1.5;
+  text-align: center;
+}
+@media (forced-colors: active) {
+  .ky-code-notice {
+    border-color: CanvasText;
+  }
+}

@@ -46,8 +46,8 @@ const MESSAGES: Record<string, string> = {
         </p>
       }
     }
-    <p bitTypography="helper" class="tw-text-center tw-mt-4 tw-text-muted">
-      Code not verified: you're trusting Krotri's server for this page
+    <p class="ky-code-notice" role="note">
+      Code not verified: you're trusting Krotri's server for this page.
     </p>
   `,
 })
