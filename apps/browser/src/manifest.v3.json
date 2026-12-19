@@ -19,16 +19,16 @@
     {
       "all_frames": false,
       "js": ["content/content-message-handler.js"],
-      "matches": ["*://*/*", "file:///*"],
-      "exclude_matches": ["*://*/*.xml*", "file:///*.xml*"],
+      "matches": ["https://*/*", "http://*/*"],
+      "exclude_matches": ["https://*/*.xml*", "http://*/*.xml*"],
       "run_at": "document_start"
     },
     {
       "all_frames": true,
       "css": ["content/autofill.css"],
       "js": ["content/trigger-autofill-script-injection.js"],
-      "matches": ["*://*/*", "file:///*"],
-      "exclude_matches": ["*://*/*.xml*", "file:///*.xml*"],
+      "matches": ["https://*/*", "http://*/*"],
+      "exclude_matches": ["https://*/*.xml*", "http://*/*.xml*"],
       "run_at": "document_start"
     }
   ],
@@ -61,8 +61,7 @@
     "unlimitedStorage",
     "webNavigation",
     "webRequest",
-    "webRequestAuthProvider",
-    "notifications"
+    "webRequestAuthProvider"
   ],
   "__firefox__permissions": [
     "activeTab",
@@ -77,8 +76,7 @@
     "unlimitedStorage",
     "webNavigation",
     "webRequest",
-    "webRequestAuthProvider",
-    "notifications"
+    "webRequestAuthProvider"
   ],
   "__safari__permissions": [
     "activeTab",
@@ -94,8 +92,7 @@
     "tabs",
     "unlimitedStorage",
     "webNavigation",
-    "webRequest",
-    "webRequestAuthProvider"
+    "webRequest"
   ],
   "optional_permissions": ["nativeMessaging", "privacy"],
   "__firefox__optional_permissions": ["nativeMessaging", "privacy"],

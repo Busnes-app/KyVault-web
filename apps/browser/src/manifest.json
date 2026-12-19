@@ -18,16 +18,16 @@
     {
       "all_frames": false,
       "js": ["content/content-message-handler.js"],
-      "matches": ["*://*/*", "file:///*"],
-      "exclude_matches": ["*://*/*.xml*", "file:///*.xml*"],
+      "matches": ["https://*/*", "http://*/*"],
+      "exclude_matches": ["https://*/*.xml*", "http://*/*.xml*"],
       "run_at": "document_start"
     },
     {
       "all_frames": true,
       "css": ["content/autofill.css"],
       "js": ["content/trigger-autofill-script-injection.js"],
-      "matches": ["*://*/*", "file:///*"],
-      "exclude_matches": ["*://*/*.xml*", "file:///*.xml*"],
+      "matches": ["https://*/*", "http://*/*"],
+      "exclude_matches": ["https://*/*.xml*", "http://*/*.xml*"],
       "run_at": "document_start"
     }
   ],
@@ -44,8 +44,8 @@
     "default_popup": "popup/index.html"
   },
   "permissions": [
-    "<all_urls>",
-    "*://*/*",
+    "https://*/*",
+    "http://*/*",
     "alarms",
     "clipboardRead",
     "clipboardWrite",
@@ -56,12 +56,11 @@
     "unlimitedStorage",
     "webNavigation",
     "webRequest",
-    "webRequestBlocking",
-    "notifications"
+    "webRequestBlocking"
   ],
   "__safari__permissions": [
-    "<all_urls>",
-    "*://*/*",
+    "https://*/*",
+    "http://*/*",
     "alarms",
     "clipboardRead",
     "clipboardWrite",
@@ -72,8 +71,7 @@
     "tabs",
     "unlimitedStorage",
     "webNavigation",
-    "webRequest",
-    "webRequestBlocking"
+    "webRequest"
   ],
   "optional_permissions": ["nativeMessaging", "privacy"],
   "__firefox__optional_permissions": ["nativeMessaging", "privacy"],

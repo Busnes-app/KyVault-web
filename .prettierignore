@@ -34,3 +34,6 @@ libs/common/src/platform/theming/ky-ui
 
 # Go pqwasm build output (apps/web/scripts/build-pqwasm.sh)
 apps/web/pqwasm/out
+
+# Design specifications
+docs/superpowers
