@@ -34,10 +34,18 @@ jobs:
             run: npm run test:types
           - name: Test web
             run: npm test -- apps/web --ci --maxWorkers=2 --workerIdleMemoryLimit=1500MiB
+          - name: Test browser
+            run: npm test -- apps/browser --ci --maxWorkers=2 --workerIdleMemoryLimit=1500MiB
           - name: Test libs
             run: npm test -- libs --ci --maxWorkers=2 --workerIdleMemoryLimit=1500MiB
           - name: Build web
             run: npm run build:oss:selfhost:prod --workspace apps/web
+          - name: Build browser (chrome)
+            run: npm run build:prod:chrome --workspace apps/browser
+          - name: Build browser (firefox)
+            run: npm run build:prod:firefox --workspace apps/browser
+          - name: Build browser (safari)
+            run: npm run build:prod:safari --workspace apps/browser
     env:
       NODE_OPTIONS: --max-old-space-size=6144
     steps:
