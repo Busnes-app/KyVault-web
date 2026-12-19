@@ -87,6 +87,19 @@ jobs:
       - name: Build context excludes secrets
         run: scripts/check-docker-context.sh apps/web/Dockerfile apps/web libs
 
+  browser-upstream-fidelity:
+    name: Browser upstream fidelity
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Check out repo
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Verify apps/browser upstream fidelity
+        run: bash scripts/verify-browser-upstream-fidelity.sh
+
   # Builds each flavour (KY_BRAND; ky is the self-hosted default, krotri the hosted build),
   # checks the built pages, then signs in against a pinned vault server and keeps the
   # screenshots: sign-in, vault list and settings x light/dark x phone/desktop.
