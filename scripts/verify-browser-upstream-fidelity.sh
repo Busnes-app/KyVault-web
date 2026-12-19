@@ -12,8 +12,15 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 LOCAL_DIR="$ROOT/apps/browser"
 
 # Exact allowlist of files intentionally added or modified vs. upstream bitwarden/clients@91214c3b.
-# PR A (verbatim import) keeps this list empty (0 diffs allowed).
-ALLOWED_DIFFS=()
+ALLOWED_DIFFS=(
+  "docs/permissions.md"
+  "src/ky-baseline-guards.spec.ts"
+  "src/manifest.json"
+  "src/manifest.v3.json"
+  "src/platform/services/browser-initial-install.service.spec.ts"
+  "src/platform/services/browser-initial-install.service.ts"
+  "webpack.base.js"
+)
 
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT

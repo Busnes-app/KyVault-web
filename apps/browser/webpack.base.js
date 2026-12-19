@@ -144,6 +144,7 @@ module.exports.buildConfig = function buildConfig(params) {
       },
     }),
     new webpack.EnvironmentPlugin({
+      KY_BRAND: process.env.KY_BRAND === "krotri" ? "krotri" : "ky",
       FLAGS: envConfig.flags,
       DEV_FLAGS: ENV === "development" ? envConfig.devFlags : {},
     }),
