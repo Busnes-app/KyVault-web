@@ -301,7 +301,7 @@ The server diff is intentionally minimal and preserves every invariant of `2026-
 
 2. **PR 2 (`KyVault-web` #25 — design spec + audited upstream baseline, keyring unlock disabled):**
    - Land this design spec plus OSS-only `apps/browser` from `bitwarden/clients@web-v2026.10.1` (`91214c3b978edb5496a32a946451960fe7d44531`).
-   - Narrow manifests (remove `<all_urls>`, `file:///*`, Safari `webRequestBlocking`/`webRequestAuthProvider`; move `notifications` to `optional_permissions`), document every retained permission, per-browser CSP, and absence of `update_url` in `apps/browser/docs/permissions.md`.
+   - Narrow manifests (remove `<all_urls>`, `file:///*`, `notifications`, and Safari `webRequestBlocking`/`webRequestAuthProvider`; OS browser notifications are intentionally disabled in this baseline), document every retained permission, per-browser CSP, and absence of `update_url` in `apps/browser/docs/permissions.md`.
    - Disable unsolicited third-party welcome tab on install (`BrowserInitialInstallService`), verify zero Sentry/analytics SDKs (`config/base.json`'s `flags.sdk: true` is the local Rust crypto WASM SDK, not telemetry), and enforce all baseline invariants in `apps/browser/src/ky-baseline-guards.spec.ts` plus `scripts/verify-browser-upstream-fidelity.sh`.
    - Keep Suite Keyring unlock disabled/unwired in `apps/browser` until PR 3/4 (which gets its own council round + T3–T5 tests).
    - Verify `build:prod:chrome`, `build:prod:firefox`, `build:prod:safari`, `lint`, `test:types`, and `apps/browser`, `apps/web`, and `libs` Jest suites stay green.

@@ -114,14 +114,15 @@ describe("PR #25 browser import baseline guards", () => {
       },
     );
 
-    it("moves notifications out of required permissions and strips unsupported Safari webRequest blocking", () => {
+    it("omits notifications (OS notifications disabled in this baseline) and strips unsupported Safari webRequest blocking", () => {
       expect(generated.chrome.permissions).not.toContain("notifications");
-      expect(generated.chrome.optional_permissions).toContain("notifications");
+      expect(generated.chrome.optional_permissions).not.toContain("notifications");
 
       expect(generated.firefox.permissions).not.toContain("notifications");
-      expect(generated.firefox.optional_permissions).toContain("notifications");
+      expect(generated.firefox.optional_permissions).not.toContain("notifications");
 
       expect(generated.safari.permissions).not.toContain("notifications");
+      expect(generated.safari.optional_permissions).toBeUndefined();
       expect(generated.safari.permissions).not.toContain("webRequestBlocking");
       expect(generated.safari.permissions).not.toContain("webRequestAuthProvider");
     });

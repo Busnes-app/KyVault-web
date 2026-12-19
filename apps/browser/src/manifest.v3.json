@@ -94,8 +94,8 @@
     "webNavigation",
     "webRequest"
   ],
-  "optional_permissions": ["nativeMessaging", "notifications", "privacy"],
-  "__firefox__optional_permissions": ["nativeMessaging", "notifications", "privacy"],
+  "optional_permissions": ["nativeMessaging", "privacy"],
+  "__firefox__optional_permissions": ["nativeMessaging", "privacy"],
   "__safari__optional_permissions": null,
   "host_permissions": ["https://*/*", "http://*/*"],
   "content_security_policy": {
