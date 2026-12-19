@@ -1,5 +1,17 @@
 # Krotri Vault Browser Extension: Architecture & Suite Keyring Unlock
 
+> **Implementation status (`KyVault-web` PR #25):** PR #25 is **design + audited upstream import
+> baseline only**. It lands this design spec, the OSS-only `apps/browser/` import from
+> `bitwarden/clients@web-v2026.10.1` (`91214c3b978edb5496a32a946451960fe7d44531`), narrowed
+> manifests + permission/CSP/`update_url` audit ([`apps/browser/docs/permissions.md`](../../../apps/browser/docs/permissions.md)),
+> disabled unsolicited install welcome / telemetry audit, and a reproducible upstream-fidelity
+> verifier ([`apps/browser/scripts/verify-upstream-fidelity.sh`](../../../apps/browser/scripts/verify-upstream-fidelity.sh)).
+> **Suite Keyring unlock is NOT wired or enabled in `apps/browser` in PR #25** (enforced by
+> `apps/browser/src/ky-baseline-guards.spec.ts` and `apps/web/src/connectors/sso-keyring.spec.ts`,
+> which continues dropping `#kh=` for `:clientId=browser`). No extension build from PR #25 is
+> published to browser stores; the keyring handoff implementation (PR 3 / PR 4 below) requires its
+> own council review and tests T3–T5 before any release.
+
 ## Context and Decisions
 
 This design specifies our own branded browser extension for KyVault / Krotri Vault, building on:
@@ -287,9 +299,12 @@ The server diff is intentionally minimal and preserves every invariant of `2026-
      - `POST /identity/connect/token` + `POST /api/tenancy/keyring/binding` + `POST /api/tenancy/keyring/initialize` end-to-end with `client_id=browser`
    - Add Safari/extension `frame-ancestors` / CORS updates once IDs are reserved.
 
-2. **PR 2 (`KyVault-web` — upstream import):**
-   - Import `apps/browser` (OSS-only) from `bitwarden/clients@web-v2026.10.1`.
-   - Verify `npm run build:prod:chrome`, `build:prod:firefox`, `build:prod:safari`, `lint`, `test:types`, and existing `apps/web` + `libs` tests stay green.
+2. **PR 2 (`KyVault-web` #25 — design spec + audited upstream baseline, keyring unlock disabled):**
+   - Land this design spec plus OSS-only `apps/browser` from `bitwarden/clients@web-v2026.10.1` (`91214c3b978edb5496a32a946451960fe7d44531`).
+   - Narrow manifests (remove `<all_urls>`, `file:///*`, Safari `webRequestBlocking`/`webRequestAuthProvider`; move `notifications` to `optional_permissions`), document every retained permission, per-browser CSP, and absence of `update_url` in `apps/browser/docs/permissions.md`.
+   - Disable unsolicited third-party welcome tab on install (`BrowserInitialInstallService`), verify zero Sentry/analytics SDKs (`config/base.json`'s `flags.sdk: true` is the local Rust crypto WASM SDK, not telemetry), and enforce all baseline invariants in `apps/browser/src/ky-baseline-guards.spec.ts` plus `apps/browser/scripts/verify-upstream-fidelity.sh`.
+   - Keep Suite Keyring unlock disabled/unwired in `apps/browser` until PR 3/4 (which gets its own council round + T3–T5 tests).
+   - Verify `build:prod:chrome`, `build:prod:firefox`, `build:prod:safari`, `lint`, `test:types`, and `apps/browser`, `apps/web`, and `libs` Jest suites stay green.
 
 3. **PR 3 (`KyVault-web` — shared keyring & connector wiring):**
    - Extract shared keyring service + `pqwasm` adapter into a shared workspace lib.
