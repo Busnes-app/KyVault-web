@@ -14,8 +14,15 @@ export interface KyBrand {
   readonly fileStem: string;
   /** Launcher / phone label. */
   readonly short: string;
+  /** Suite name: "Ky" or "Krotri". */
+  readonly suite: string;
   /** The one-line footer sentence. */
   readonly operatorLine: string;
+  /**
+   * Hosted Krotri only: the "Code not verified" notice the legal footer shows on every page, since
+   * the server also serves this page's code. The self-hosted Ky build shows none.
+   */
+  readonly codeNotice?: string;
   readonly legal?: { readonly eula: string; readonly privacy: string };
   /** ky-ui theme default: "system" (Busnes following the OS) or a pair ID. */
   readonly defaultTheme: string;
@@ -33,7 +40,12 @@ export function kyBrandFor(id: KyBrandId): KyBrand {
     name: own.products.kyvault.name,
     fileStem: own.products.kyvault.name.replace(/\s+/g, "-"),
     short: own.products.kyvault.launcherLabel,
+    suite: own.suite,
     operatorLine: own.strings.operatorLine,
+    codeNotice:
+      id === "krotri"
+        ? `Code not verified: you're trusting ${own.suite}'s server for this page.`
+        : undefined,
     legal: "legal" in own ? own.legal : undefined,
     defaultTheme: own.defaultTheme,
     foreignNames: Object.freeze([other.products.kyvault.name]),

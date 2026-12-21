@@ -79,27 +79,33 @@ describe("ky-ui brand source", () => {
 });
 
 describe("KyVault build flavours", () => {
-  it("names the Ky build KyVault with the technology line and no legal links", () => {
+  it("names the Ky build KyVault with the technology line, no legal links and no notice", () => {
     expect(kyBrandFor("ky")).toEqual({
       id: "ky",
       name: "KyVault",
       fileStem: "KyVault",
       short: "KyVault",
+      suite: "Ky",
       operatorLine: "Built on Ky Technologies.",
+      // Self-hosted: the server is the user's own, so no "Code not verified" notice.
+      codeNotice: undefined,
       legal: undefined,
       defaultTheme: "system",
       foreignNames: ["Krotri Vault"],
     });
   });
 
-  it("names the Krotri build Krotri Vault with the operator line and legal links", () => {
+  it("names the Krotri build Krotri Vault with the operator line, legal links and notice", () => {
     expect(kyBrandFor("krotri")).toEqual({
       id: "krotri",
       name: "Krotri Vault",
       fileStem: "Krotri-Vault",
       short: "Vault",
       // ky-ui keeps "Ky Technologies" together with a no-break space.
+      suite: "Krotri",
       operatorLine: "Krotri, built on Ky\u00a0Technologies.",
+      // Hosted: shown on every page by the legal footer (owner, 21 Dec 2026).
+      codeNotice: "Code not verified: you're trusting Krotri's server for this page.",
       legal: {
         eula: "https://krotri.com/eula.html",
         privacy: "https://krotri.com/privacy.html",

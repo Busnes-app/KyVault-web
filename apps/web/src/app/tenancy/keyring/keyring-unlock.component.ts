@@ -46,9 +46,6 @@ const MESSAGES: Record<string, string> = {
         </p>
       }
     }
-    <p class="ky-code-notice" role="note">
-      Code not verified: you're trusting Krotri's server for this page.
-    </p>
   `,
 })
 export class KeyringUnlockComponent implements OnInit {
