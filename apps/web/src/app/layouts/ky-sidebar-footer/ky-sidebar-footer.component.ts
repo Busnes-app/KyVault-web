@@ -7,13 +7,20 @@ import { filter, map, startWith } from "rxjs";
 import { LogoutService } from "@bitwarden/auth/common";
 import { AccountService } from "@bitwarden/common/auth/abstractions/account.service";
 import { PlatformUtilsService } from "@bitwarden/common/platform/abstractions/platform-utils.service";
-import { KyLegalFooterComponent, SideNavService } from "@bitwarden/components";
+import {
+  KyAboutTriggerComponent,
+  KyLegalFooterComponent,
+  SideNavService,
+} from "@bitwarden/components";
 import { I18nPipe } from "@bitwarden/ui-common";
+
+/** The licence line under the account footer (ky-ui `.ky-license-link`), never in the legal footer. */
+const LICENSE_LABEL = `© ${new Date().getFullYear()} · GPL-3.0 License`;
 
 @Component({
   selector: "ky-sidebar-footer",
   standalone: true,
-  imports: [I18nPipe, RouterLink],
+  imports: [AsyncPipe, I18nPipe, KyAboutTriggerComponent, RouterLink],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="ky-sidebar-foot">
@@ -77,6 +84,12 @@ import { I18nPipe } from "@bitwarden/ui-common";
           </div>
         </div>
       }
+      <footer>
+        <ky-about-trigger
+          [label]="licenseLabel"
+          [version]="(version$ | async) ?? undefined"
+        ></ky-about-trigger>
+      </footer>
     </div>
   `,
 })
@@ -85,6 +98,9 @@ export class KySidebarFooterComponent {
   private readonly logoutService = inject(LogoutService);
   private readonly sideNavService = inject(SideNavService);
   private readonly router = inject(Router);
+  private readonly platformUtilsService = inject(PlatformUtilsService);
+  protected readonly version$ = this.platformUtilsService.getApplicationVersion();
+  protected readonly licenseLabel = LICENSE_LABEL;
 
   protected readonly account = toSignal(this.accountService.activeAccount$);
 
@@ -217,24 +233,16 @@ export class KyMobileActionsComponent {
   }
 }
 
+/** The main column's last child: the legal footer, pinned to the bottom of short pages. */
 @Component({
   selector: "ky-content-footer",
   standalone: true,
-  imports: [AsyncPipe, KyLegalFooterComponent],
+  imports: [KyLegalFooterComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <footer class="ky-content-foot">
-      <div class="ky-content-foot-inner">
-        <ky-legal-footer
-          [licenseLabel]="licenseLabel"
-          [version]="(version$ | async) ?? undefined"
-        ></ky-legal-footer>
-      </div>
+      <ky-legal-footer></ky-legal-footer>
     </footer>
   `,
 })
-export class KyContentFooterComponent {
-  private readonly platformUtilsService = inject(PlatformUtilsService);
-  protected readonly version$ = this.platformUtilsService.getApplicationVersion();
-  protected readonly licenseLabel = `© ${new Date().getFullYear()} · GPL-3.0 License`;
-}
+export class KyContentFooterComponent {}

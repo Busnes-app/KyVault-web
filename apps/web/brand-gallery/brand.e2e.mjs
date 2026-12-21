@@ -87,11 +87,62 @@ async function checkIllustration(page, scheme) {
   await expect(outline).toHaveCSS("fill", `rgb(${rgbOf(theme[scheme]).join(", ")})`);
 }
 
+const codeNotice = `Code not verified: you're trusting ${own.suite}'s server for this page.`;
+const licence = `© ${new Date().getFullYear()} · GPL-3.0 License`;
+
+// Every page's legal footer (owner, 21 Dec 2026): EULA · Privacy Policy (Krotri), the operator
+// line, then the hosted "Code not verified" notice; no licence, copyright or rule above it.
+async function checkLegalFooter(page) {
+  const footer = page.locator("ky-legal-footer .ky-legal-footer");
+  await expect(footer).toHaveCount(1);
+  // Each part's ky-* class; Angular adds others (ng-star-inserted) to conditionally rendered nodes.
+  const parts = await footer.evaluate((el) =>
+    [...el.children].map((child) => [...child.classList].find((c) => c.startsWith("ky-"))),
+  );
+  expect(parts).toEqual(
+    krotri ? ["ky-legal-links", "ky-legal-line", "ky-code-notice"] : ["ky-legal-line"],
+  );
+  await expect(footer.locator(".ky-legal-line")).toHaveText(own.strings.operatorLine);
+  if (krotri) {
+    await expect(footer.locator(".ky-legal-links a")).toHaveText(["EULA", "Privacy Policy"]);
+    await expect(footer.locator(".ky-code-notice")).toHaveText(codeNotice);
+    await expect(footer.locator(".ky-code-notice")).toBeVisible();
+  }
+  await expect(page.locator(".ky-code-notice")).toHaveCount(krotri ? 1 : 0);
+  expect(await footer.textContent()).not.toMatch(/©|License|GPL/);
+  // ky-ui's size and spacing; no divider rule above the footer.
+  const style = await footer.evaluate((el) => {
+    const cs = getComputedStyle(el);
+    const wrap = el.closest(".ky-content-foot");
+    return {
+      fontSize: cs.fontSize,
+      padding: cs.padding,
+      // Tailwind's preflight makes every border-style solid, so the width says whether a rule shows.
+      rule: wrap ? getComputedStyle(wrap).borderTopWidth : "0px",
+    };
+  });
+  expect(style).toEqual({ fontSize: "13px", padding: "8px 16px", rule: "0px" });
+}
+
+// The licence line closes the sidebar's account footer. On phones the side nav renders its footer
+// only while the drawer is open, so open it first.
+async function checkLicence(page) {
+  const toggle = page.getByRole("button", { name: "Toggle navigation" });
+  if (await toggle.isVisible()) {
+    await toggle.click();
+  }
+  const link = page.locator("bit-side-nav .ky-sidebar-foot .ky-license-link").first();
+  await expect(link).toBeVisible();
+  await expect(link).toHaveText(licence);
+  await expect(page.locator("main .ky-license-link")).toHaveCount(0);
+}
+
 // Signed-in shell: one legal footer, the last child of the main column, never in the sidebar.
 async function checkFooter(page) {
   const footer = page.locator("ky-legal-footer");
   await expect(footer).toHaveCount(1);
-  await expect(footer).toContainText(own.strings.operatorLine);
+  await checkLegalFooter(page);
+  await expect(page.locator("main .ky-license-link")).toHaveCount(0);
   await expect(page.locator("bit-side-nav ky-legal-footer")).toHaveCount(0);
   const lastInMain = await footer.evaluate((el) => {
     const main = el.closest("main");
@@ -146,7 +197,7 @@ for (const scheme of ["light", "dark"]) {
           0,
         );
         await checkBrand(page, scheme);
-        await expect(page.locator("ky-legal-footer")).toContainText(own.strings.operatorLine);
+        await checkLegalFooter(page);
         // One hosted service: no server address, no server picker on sign-in.
         await expect(page.getByText(/Accessing|Logging in on|Creating account on/i)).toHaveCount(0);
         await expect(page.locator("environment-selector")).toHaveCount(0);
@@ -162,7 +213,7 @@ for (const scheme of ["light", "dark"]) {
         await cssLoaded;
         await expect(page.getByLabel(/Email address/)).toBeVisible();
         await checkBrand(page, scheme);
-        await expect(page.locator("ky-legal-footer")).toContainText(own.strings.operatorLine);
+        await checkLegalFooter(page);
         await shot(page, `${label}-sign-in`);
 
         await page.getByLabel(/Email address/).fill(user.email);
@@ -210,6 +261,8 @@ for (const scheme of ["light", "dark"]) {
         `rgb(${rgbOf(theme[scheme]).join(", ")})`,
       );
       await shot(page, `${label}-reports`);
+      // Last, since on phones it opens the navigation drawer.
+      await checkLicence(page);
       await context.close();
     });
   }

@@ -779,11 +779,12 @@ app-report-card .tw-bg-background-alt2 {
 }
 
 /* ---------- Busnes License Link & About Dialog ---------- */
+/* The sidebar's licence line under the account footer, as ky-ui shell.css draws it. */
 .ky-license-link {
   display: inline-flex;
   align-items: center;
   min-height: 1.5rem;
-  margin: 0;
+  margin: 0 0 0 var(--ky-space-3);
   padding: 0;
   border: 0;
   background: none;
@@ -805,26 +806,34 @@ app-report-card .tw-bg-background-alt2 {
   outline-offset: 2px;
 }
 
-/* ---------- Legal footer (ky-ui 0.19.0): links and License, then the operator line ---------- */
+/* ---------- Legal footer (ky-ui shell.css .ky-legal-footer, owner 21 Dec 2026) ----------
+   EULA · Privacy Policy, then the operator line, then (hosted Krotri) the code notice. Same size,
+   spacing and "·" divider as ky-ui; no rule above it and no licence in it. */
 .ky-legal-footer {
+  box-sizing: border-box;
+  container-type: inline-size;
+  width: 100%;
+  padding: var(--ky-space-2) var(--ky-space-3);
   color: var(--ink);
-  font-size: 0.75rem;
+  font-size: var(--ky-type-meta);
   line-height: 1.5;
   text-align: center;
 }
 
 .ky-legal-links {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
   justify-content: center;
   gap: var(--ky-space-2);
 }
 
 .ky-legal-links a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
   color: inherit;
   text-decoration: underline;
-  text-underline-offset: 2px;
+  text-underline-offset: 3px;
 }
 
 .ky-legal-links a:hover {
@@ -837,7 +846,11 @@ app-report-card .tw-bg-background-alt2 {
 }
 
 .ky-legal-line {
-  margin: var(--ky-space-1) 0 0;
+  margin: 0;
+  font-size: clamp(0.625rem, 2.8cqi, var(--ky-type-body));
+  white-space: normal;
+  overflow-wrap: normal;
+  word-break: normal;
 }
 
 .ky-about {
@@ -1078,12 +1091,7 @@ ky-content-footer {
 
 .ky-content-foot {
   margin-top: auto;
-  padding-top: var(--ky-space-6);
-}
-
-.ky-content-foot-inner {
-  padding: var(--ky-space-3) 0 var(--ky-space-2);
-  border-top: 1px solid var(--line);
+  padding-top: var(--ky-space-4);
 }
 
 /* ---------- Ky Suite Settings Page Shell & Horizontal Tabs (.ky-settings-tabs) ---------- */
@@ -1237,12 +1245,13 @@ ky-content-footer {
   background: light-dark(#f3f4f7, #1e212b);
 }
 
-/* "Code not verified" notice on the hosted key pages: the suite's shared box (KyIdentity's look,
-   ky-code-notice in every hosted Krotri app), from the palette tokens so it follows the theme. */
+/* "Code not verified" notice under the operator line on every hosted Krotri page: the suite's
+   shared box (ky-code-notice in every hosted Krotri app), from the palette tokens so it follows
+   the theme. */
 .ky-code-notice {
   box-sizing: border-box;
   width: 100%;
-  margin: 1rem 0 0;
+  margin: var(--ky-space-2) 0 0;
   padding: 0.75rem 1rem;
   border: 1px solid rgb(var(--color-primary-600) / 0.3);
   border-radius: 6px;
