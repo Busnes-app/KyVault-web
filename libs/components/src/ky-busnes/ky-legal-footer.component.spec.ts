@@ -4,6 +4,12 @@ import { KY_BRAND, KyBrandId, kyBrandFor } from "@bitwarden/common/platform/them
 
 import { KyLegalFooterComponent } from "./ky-legal-footer.component";
 
+// Each part's ky-* class; Angular may add others (ng-star-inserted) to conditional nodes.
+const parts = (footer: HTMLElement) =>
+  Array.from(footer.children).map((el) =>
+    Array.from(el.classList).find((c) => c.startsWith("ky-")),
+  );
+
 // KY_BRAND is fixed per build; a mutable copy lets each test pick the flavour.
 jest.mock("@bitwarden/common/platform/theming/ky-brand", () => {
   const actual = jest.requireActual("@bitwarden/common/platform/theming/ky-brand");
@@ -26,8 +32,7 @@ describe("KyLegalFooterComponent", () => {
 
   it("ends the hosted Krotri build with the legal links, the operator line and the notice", () => {
     const footer = render("krotri");
-    const children = Array.from(footer.children).map((el) => el.className);
-    expect(children).toEqual(["ky-legal-links", "ky-legal-line", "ky-code-notice"]);
+    expect(parts(footer)).toEqual(["ky-legal-links", "ky-legal-line", "ky-code-notice"]);
 
     const links = Array.from(footer.querySelectorAll<HTMLAnchorElement>(".ky-legal-links a"));
     expect(links.map((a) => [a.textContent?.trim(), a.href])).toEqual([
@@ -52,7 +57,7 @@ describe("KyLegalFooterComponent", () => {
 
   it("shows only the operator line in the self-hosted Ky build", () => {
     const footer = render("ky");
-    expect(Array.from(footer.children).map((el) => el.className)).toEqual(["ky-legal-line"]);
+    expect(parts(footer)).toEqual(["ky-legal-line"]);
     expect(footer.textContent?.trim()).toBe("Built on Ky Technologies.");
   });
 

@@ -95,7 +95,10 @@ const licence = `© ${new Date().getFullYear()} · GPL-3.0 License`;
 async function checkLegalFooter(page) {
   const footer = page.locator("ky-legal-footer .ky-legal-footer");
   await expect(footer).toHaveCount(1);
-  const parts = await footer.evaluate((el) => [...el.children].map((child) => child.className));
+  // Each part's ky-* class; Angular adds others (ng-star-inserted) to conditionally rendered nodes.
+  const parts = await footer.evaluate((el) =>
+    [...el.children].map((child) => [...child.classList].find((c) => c.startsWith("ky-"))),
+  );
   expect(parts).toEqual(
     krotri ? ["ky-legal-links", "ky-legal-line", "ky-code-notice"] : ["ky-legal-line"],
   );
