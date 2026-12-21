@@ -124,15 +124,24 @@ async function checkLegalFooter(page) {
   expect(style).toEqual({ fontSize: "13px", padding: "8px 16px", rule: "0px" });
 }
 
-// Signed-in shell: one legal footer, the last child of the main column, never in the sidebar;
-// the licence line closes the sidebar's account footer.
+// The licence line closes the sidebar's account footer. On phones the side nav renders its footer
+// only while the drawer is open, so open it first.
+async function checkLicence(page) {
+  const toggle = page.getByRole("button", { name: "Toggle navigation" });
+  if (await toggle.isVisible()) {
+    await toggle.click();
+  }
+  const link = page.locator("bit-side-nav .ky-sidebar-foot .ky-license-link").first();
+  await expect(link).toBeVisible();
+  await expect(link).toHaveText(licence);
+  await expect(page.locator("main .ky-license-link")).toHaveCount(0);
+}
+
+// Signed-in shell: one legal footer, the last child of the main column, never in the sidebar.
 async function checkFooter(page) {
   const footer = page.locator("ky-legal-footer");
   await expect(footer).toHaveCount(1);
   await checkLegalFooter(page);
-  await expect(page.locator("bit-side-nav .ky-sidebar-foot .ky-license-link").first()).toHaveText(
-    licence,
-  );
   await expect(page.locator("main .ky-license-link")).toHaveCount(0);
   await expect(page.locator("bit-side-nav ky-legal-footer")).toHaveCount(0);
   const lastInMain = await footer.evaluate((el) => {
@@ -252,6 +261,8 @@ for (const scheme of ["light", "dark"]) {
         `rgb(${rgbOf(theme[scheme]).join(", ")})`,
       );
       await shot(page, `${label}-reports`);
+      // Last, since on phones it opens the navigation drawer.
+      await checkLicence(page);
       await context.close();
     });
   }
