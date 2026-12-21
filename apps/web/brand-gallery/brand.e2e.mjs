@@ -114,10 +114,11 @@ async function checkLegalFooter(page) {
     return {
       fontSize: cs.fontSize,
       padding: cs.padding,
-      rule: wrap ? getComputedStyle(wrap).borderTopStyle : "none",
+      // Tailwind's preflight makes every border-style solid, so the width says whether a rule shows.
+      rule: wrap ? getComputedStyle(wrap).borderTopWidth : "0px",
     };
   });
-  expect(style).toEqual({ fontSize: "13px", padding: "8px 16px", rule: "none" });
+  expect(style).toEqual({ fontSize: "13px", padding: "8px 16px", rule: "0px" });
 }
 
 // Signed-in shell: one legal footer, the last child of the main column, never in the sidebar;
