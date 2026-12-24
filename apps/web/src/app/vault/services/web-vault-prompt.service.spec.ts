@@ -11,6 +11,7 @@ import { Policy } from "@bitwarden/common/admin-console/models/domain/policy";
 import { Account, AccountService } from "@bitwarden/common/auth/abstractions/account.service";
 import { ConfigService } from "@bitwarden/common/platform/abstractions/config/config.service";
 import { ServerSettings } from "@bitwarden/common/platform/models/domain/server-settings";
+import { KY_BRAND, kyBrandFor } from "@bitwarden/common/platform/theming/ky-brand";
 import { UserId } from "@bitwarden/common/types/guid";
 import { DialogRef, DialogService } from "@bitwarden/components";
 import { LogService } from "@bitwarden/logging";
@@ -30,6 +31,11 @@ import { UnifiedUpgradePromptService } from "../../billing/individual/upgrade/se
 import { WebVaultExtensionPromptService } from "./web-vault-extension-prompt.service";
 import { WebVaultPromptService } from "./web-vault-prompt.service";
 import { WelcomeDialogService } from "./welcome-dialog.service";
+
+jest.mock("@bitwarden/common/platform/theming/ky-brand", () => {
+  const actual = jest.requireActual("@bitwarden/common/platform/theming/ky-brand");
+  return { ...actual, KY_BRAND: { ...actual.kyBrandFor("ky") } };
+});
 
 describe("WebVaultPromptService", () => {
   let service: WebVaultPromptService;
@@ -67,6 +73,7 @@ describe("WebVaultPromptService", () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
+    Object.assign(KY_BRAND, kyBrandFor("ky"));
     tourRunning.set(false);
 
     activeAccount$ = new BehaviorSubject<Account | null>(createAccount());
@@ -133,6 +140,19 @@ describe("WebVaultPromptService", () => {
       expect(conditionallyShowWelcomeDialog).not.toHaveBeenCalled();
       expect(conditionallyOpenNewExperience).not.toHaveBeenCalled();
       expect(conditionallyPromptUserForExtension).not.toHaveBeenCalled();
+    });
+
+    it("skips onboarding prompts but not policy flows in the Krotri build", async () => {
+      Object.assign(KY_BRAND, kyBrandFor("krotri"));
+      try {
+        await service.conditionallyPromptUser();
+
+        expect(enforceOrganizationDataOwnership).toHaveBeenCalledWith(mockUserId);
+        expect(displayUpgradePromptConditionally).not.toHaveBeenCalled();
+        expect(conditionallyShowWelcomeDialog).not.toHaveBeenCalled();
+      } finally {
+        Object.assign(KY_BRAND, kyBrandFor("ky"));
+      }
     });
 
     it("skips onboarding prompts but not policy flows while a tour is running", async () => {

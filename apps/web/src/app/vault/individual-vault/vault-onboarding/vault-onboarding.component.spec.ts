@@ -9,13 +9,20 @@ import { ConfigService } from "@bitwarden/common/platform/abstractions/config/co
 import { I18nService } from "@bitwarden/common/platform/abstractions/i18n.service";
 import { PlatformUtilsService } from "@bitwarden/common/platform/abstractions/platform-utils.service";
 import { Utils } from "@bitwarden/common/platform/misc/utils";
-import { StateProvider } from "@bitwarden/common/platform/state";
+import { ServerSettings } from "@bitwarden/common/platform/models/domain/server-settings";
+import { KY_BRAND, kyBrandFor } from "@bitwarden/common/platform/theming/ky-brand";
 import { FakeAccountService, mockAccountServiceWith } from "@bitwarden/common/spec";
 import { UserId } from "@bitwarden/common/types/guid";
 import { VaultMessages } from "@bitwarden/common/vault/enums/vault-messages.enum";
+import { StateProvider } from "@bitwarden/state";
 
 import { VaultOnboardingService as VaultOnboardingServiceAbstraction } from "./services/abstraction/vault-onboarding.service";
 import { VaultOnboardingComponent } from "./vault-onboarding.component";
+
+jest.mock("@bitwarden/common/platform/theming/ky-brand", () => {
+  const actual = jest.requireActual("@bitwarden/common/platform/theming/ky-brand");
+  return { ...actual, KY_BRAND: { ...actual.kyBrandFor("ky") } };
+});
 
 describe("VaultOnboardingComponent", () => {
   let component: VaultOnboardingComponent;
@@ -44,6 +51,8 @@ describe("VaultOnboardingComponent", () => {
       }),
     );
     mockConfigService = mock<ConfigService>();
+    mockConfigService.serverSettings$ = of(new ServerSettings());
+    Object.assign(KY_BRAND, kyBrandFor("ky"));
     mockStateProvider = {
       getActive: jest.fn().mockReturnValue(
         of({
@@ -186,6 +195,36 @@ describe("VaultOnboardingComponent", () => {
       await component.getMessages({ data: { command: VaultMessages.HasBwInstalled } });
 
       expect((component as any).showOnboarding()).toBe(false);
+    });
+  });
+
+  describe("onboarding suppression", () => {
+    afterEach(() => {
+      Object.assign(KY_BRAND, kyBrandFor("ky"));
+    });
+
+    it("hides onboarding and skips extension store links in the Krotri build", async () => {
+      Object.assign(KY_BRAND, kyBrandFor("krotri"));
+      (window.postMessage as jest.Mock).mockClear();
+
+      await component.ngOnInit();
+
+      expect((component as any).showOnboarding()).toBe(false);
+      expect(setInstallExtLinkSpy).not.toHaveBeenCalled();
+      expect(component.extensionUrl()).toBe("");
+      expect(window.postMessage).not.toHaveBeenCalled();
+    });
+
+    it("hides onboarding when serverSettings.suppressOnboardingInterstitials is enabled", async () => {
+      mockConfigService.serverSettings$ = of(
+        new ServerSettings({ suppressOnboardingInterstitials: true }),
+      );
+
+      await component.ngOnInit();
+
+      expect((component as any).showOnboarding()).toBe(false);
+      expect(setInstallExtLinkSpy).not.toHaveBeenCalled();
+      expect(component.extensionUrl()).toBe("");
     });
   });
 });
