@@ -1,3 +1,4 @@
+import { signal } from "@angular/core";
 import { ComponentFixture, TestBed } from "@angular/core/testing";
 import { FormBuilder, ReactiveFormsModule } from "@angular/forms";
 import mock, { MockProxy } from "jest-mock-extended/lib/Mock";
@@ -13,6 +14,8 @@ import { UserId } from "@bitwarden/common/types/guid";
 import { ToastService } from "@bitwarden/components";
 import { DeauthorizeSessionsComponent } from "@bitwarden/web-vault/app/auth/settings/account/deauthorize-sessions.component";
 import { SharedModule } from "@bitwarden/web-vault/app/shared";
+import { TenancyService, TenancyState } from "@bitwarden/web-vault/app/tenancy/tenancy.service";
+import { tenancyStatus } from "@bitwarden/web-vault/app/tenancy/tenancy.spec-util";
 
 describe("DeauthorizeSessionsComponent", () => {
   const userId = "UserId" as UserId;
@@ -26,6 +29,7 @@ describe("DeauthorizeSessionsComponent", () => {
   let accountService: FakeAccountService;
   let logService: MockProxy<LogService>;
   let toastService: MockProxy<ToastService>;
+  const tenancy = signal<TenancyState>({ kind: "unsupported", userId });
 
   beforeEach(async () => {
     apiService = mock<ApiService>();
@@ -34,6 +38,7 @@ describe("DeauthorizeSessionsComponent", () => {
     accountService = mockAccountServiceWith(userId);
     logService = mock<LogService>();
     toastService = mock<ToastService>();
+    tenancy.set({ kind: "unsupported", userId });
 
     await TestBed.configureTestingModule({
       imports: [ReactiveFormsModule, SharedModule, DeauthorizeSessionsComponent],
@@ -46,6 +51,7 @@ describe("DeauthorizeSessionsComponent", () => {
         { provide: AccountService, useValue: accountService },
         { provide: LogService, useValue: logService },
         { provide: ToastService, useValue: toastService },
+        { provide: TenancyService, useValue: { state: tenancy } },
       ],
     }).compileComponents();
 
@@ -82,6 +88,24 @@ describe("DeauthorizeSessionsComponent", () => {
 
       expect(logService.error).toHaveBeenCalledWith(error);
       expect(logoutService.logout).not.toHaveBeenCalled();
+    });
+
+    it("asks for no password on a hosted server, and shows why it failed", async () => {
+      const field = "app-user-verification-form-input";
+      expect(fixture.nativeElement.querySelector(field)).not.toBeNull();
+      tenancy.set({ kind: "ready", userId, status: tenancyStatus });
+      fixture.detectChanges();
+      expect(fixture.nativeElement.querySelector(field)).toBeNull();
+
+      await component.submit();
+      expect(userVerificationService.buildRequest).not.toHaveBeenCalled();
+      expect(apiService.postSecurityStamp).toHaveBeenCalledWith({});
+      expect(logoutService.logout).toHaveBeenCalledTimes(1);
+
+      const refused = new Error("not confirmed");
+      apiService.postSecurityStamp.mockRejectedValue(refused);
+      await expect(component.submit()).rejects.toBe(refused);
+      expect(logoutService.logout).toHaveBeenCalledTimes(1);
     });
   });
 });

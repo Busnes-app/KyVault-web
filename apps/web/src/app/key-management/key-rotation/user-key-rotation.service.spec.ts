@@ -56,6 +56,8 @@ import { EmergencyAccessService } from "../../auth/emergency-access";
 import { EmergencyAccessStatusType } from "../../auth/emergency-access/enums/emergency-access-status-type";
 import { EmergencyAccessType } from "../../auth/emergency-access/enums/emergency-access-type";
 import { EmergencyAccessWithIdRequest } from "../../auth/emergency-access/request/emergency-access-update.request";
+import { TenancyService, TenancyState } from "../../tenancy/tenancy.service";
+import { tenancyStatus } from "../../tenancy/tenancy.spec-util";
 
 import { MasterPasswordUnlockDataRequest } from "./request/master-password-unlock-data.request";
 import { UnlockDataRequest } from "./request/unlock-data.request";
@@ -256,6 +258,7 @@ describe("KeyRotationService", () => {
   let mockLogService: MockProxy<LogService>;
   let mockLogoutService: MockProxy<LogoutService>;
   let mockDialogService: MockProxy<DialogService>;
+  let tenancyState: TenancyState;
   let mockToastService: MockProxy<ToastService>;
   let mockI18nService: MockProxy<I18nService>;
   let mockCryptoFunctionService: MockProxy<CryptoFunctionService>;
@@ -347,10 +350,12 @@ describe("KeyRotationService", () => {
       mockKdfConfigService,
       mockMasterPasswordService,
       mockSdkUserKeyRotationService,
+      { state: () => tenancyState } as TenancyService,
     );
   });
 
   beforeEach(() => {
+    tenancyState = { kind: "unsupported", userId: null };
     jest.clearAllMocks();
     jest.mock("@bitwarden/key-management-ui");
     jest.spyOn(PureCrypto, "make_user_key_aes256_cbc_hmac").mockReturnValue(new Uint8Array(64));
@@ -567,6 +572,40 @@ describe("KeyRotationService", () => {
         expect(mockApiService.postUserKeyUpdate).not.toHaveBeenCalled();
         expect(mockLogoutService.logout).toHaveBeenCalledWith(mockUser.id, "userKeyRotation");
       });
+
+      it.each([true, false])(
+        "says before the sign-out that a saved recovery kit no longer works (SDK rotation: %s)",
+        async (sdk) => {
+          jest.spyOn(keyRotationService, "shouldUseSdkKeyRotation$").mockReturnValue(of(sdk));
+          mockSdkUserKeyRotationService.changePasswordAndRotateUserKey.mockResolvedValue(true);
+          const rotate = () =>
+            keyRotationService.rotateUserKeyMasterPasswordAndEncryptedData(
+              "mockMasterPassword",
+              "mockMasterPassword1",
+              mockUser,
+            );
+          const ready = (hasPersonalRecoveryKit: boolean): TenancyState => ({
+            kind: "ready",
+            userId: mockUser.id,
+            status: { ...tenancyStatus, recovery: { hasPersonalRecoveryKit } },
+          });
+
+          tenancyState = ready(false);
+          await rotate();
+          expect(mockDialogService.openSimpleDialog).not.toHaveBeenCalled();
+          expect(mockLogoutService.logout).toHaveBeenCalledTimes(1);
+
+          tenancyState = ready(true);
+          mockDialogService.openSimpleDialog.mockImplementation(async (options) => {
+            expect(options.title).toEqual({ key: "kyOldKitTitle" });
+            expect(mockLogoutService.logout).toHaveBeenCalledTimes(1);
+            return true;
+          });
+          await rotate();
+          expect(mockDialogService.openSimpleDialog).toHaveBeenCalledTimes(1);
+          expect(mockLogoutService.logout).toHaveBeenCalledTimes(2);
+        },
+      );
 
       it("uses TypeScript when the user does not use SDK key rotation", async () => {
         jest.spyOn(keyRotationService, "shouldUseSdkKeyRotation$").mockReturnValue(of(false));
