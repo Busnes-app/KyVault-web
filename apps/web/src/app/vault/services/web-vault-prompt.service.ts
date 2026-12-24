@@ -9,6 +9,7 @@ import { Organization } from "@bitwarden/common/admin-console/models/domain/orga
 import { AccountService } from "@bitwarden/common/auth/abstractions/account.service";
 import { getUserId } from "@bitwarden/common/auth/services/account.service";
 import { ConfigService } from "@bitwarden/common/platform/abstractions/config/config.service";
+import { KY_BRAND } from "@bitwarden/common/platform/theming/ky-brand";
 import { DialogService } from "@bitwarden/components";
 import { LogService } from "@bitwarden/logging";
 import { CoachmarkService, VaultItemsTransferService } from "@bitwarden/vault";
@@ -54,7 +55,7 @@ export class WebVaultPromptService {
     this.checkForAutoConfirm();
 
     const serverSettings = await firstValueFrom(this.configService.serverSettings$);
-    if (serverSettings?.suppressOnboardingInterstitials) {
+    if (KY_BRAND.id === "krotri" || serverSettings?.suppressOnboardingInterstitials) {
       return;
     }
 

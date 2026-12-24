@@ -15,7 +15,9 @@ import { Subject, takeUntil, Observable, firstValueFrom, fromEvent, switchMap } 
 import { ApiService } from "@bitwarden/common/abstractions/api.service";
 import { AccountService } from "@bitwarden/common/auth/abstractions/account.service";
 import { getUserId } from "@bitwarden/common/auth/services/account.service";
+import { ConfigService } from "@bitwarden/common/platform/abstractions/config/config.service";
 import { PlatformUtilsService } from "@bitwarden/common/platform/abstractions/platform-utils.service";
+import { KY_BRAND } from "@bitwarden/common/platform/theming/ky-brand";
 import { VaultMessages } from "@bitwarden/common/vault/enums/vault-messages.enum";
 import { CipherViewLike } from "@bitwarden/common/vault/utils/cipher-view-like-utils";
 import { I18nPipe } from "@bitwarden/ui-common";
@@ -41,6 +43,7 @@ import { VaultOnboardingService, VaultOnboardingTasks } from "./services/vault-o
 export class VaultOnboardingComponent implements OnInit, OnDestroy {
   protected readonly platformUtilsService = inject(PlatformUtilsService);
   private readonly apiService = inject(ApiService);
+  private readonly configService = inject(ConfigService);
   private readonly vaultOnboardingService = inject(VaultOnboardingServiceAbstraction);
   private readonly accountService = inject(AccountService);
 
@@ -69,6 +72,15 @@ export class VaultOnboardingComponent implements OnInit, OnDestroy {
   }
 
   async ngOnInit() {
+    if (KY_BRAND.id === "krotri") {
+      return;
+    }
+    const serverSettings = this.configService.serverSettings$
+      ? await firstValueFrom(this.configService.serverSettings$)
+      : null;
+    if (serverSettings?.suppressOnboardingInterstitials) {
+      return;
+    }
     await this.setOnboardingTasks();
     this.setInstallExtLink();
     this.checkForBrowserExtension();
