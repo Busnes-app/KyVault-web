@@ -195,9 +195,7 @@ export class RestrictedExportComponent implements OnInit, OnDestroy {
 
   private startTimer(run: () => void, ms: number): void {
     clearTimeout(this.expiry.timer);
-    this.expiry.timer = this.zone.runOutsideAngular(() =>
-      setTimeout(() => this.zone.run(run), ms),
-    );
+    this.expiry.timer = this.zone.runOutsideAngular(() => setTimeout(() => this.zone.run(run), ms));
   }
 
   private lock(): void {

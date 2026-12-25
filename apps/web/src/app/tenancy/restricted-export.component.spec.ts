@@ -222,8 +222,7 @@ describe("RestrictedExportComponent", () => {
       }) as any;
     });
 
-    const savedZip = () =>
-      JSZip.loadAsync(downloads.download.mock.calls[0][0].blobData as Blob);
+    const savedZip = () => JSZip.loadAsync(downloads.download.mock.calls[0][0].blobData as Blob);
 
     it("puts the stock JSON and every decrypted file in one zip", async () => {
       await enterPassword(password);

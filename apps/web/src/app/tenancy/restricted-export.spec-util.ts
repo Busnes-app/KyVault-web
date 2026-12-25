@@ -108,7 +108,7 @@ export function addFiles(
     return {
       object: "attachment",
       id,
-      url: null,
+      url: null as string | null,
       size: String(bodies[id].length),
       sizeName: "1 KB",
       fileName: PureCrypto.symmetric_encrypt_string(name, itemKey),

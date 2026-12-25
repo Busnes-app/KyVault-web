@@ -104,9 +104,17 @@ describe("files of the readable export", () => {
   it("makes every name one safe, unique path segment", () => {
     const taken = new Set<string>();
     expect(
-      ["..", "", "a/b\\c.txt", "A_b_c.txt", "CON", "nul.txt", "x. ", "\u0000\n.env", "x".repeat(300)].map(
-        (n) => zipName(n, "file", taken),
-      ),
+      [
+        "..",
+        "",
+        "a/b\\c.txt",
+        "A_b_c.txt",
+        "CON",
+        "nul.txt",
+        "x. ",
+        "\u0000\n.env",
+        "x".repeat(300),
+      ].map((n) => zipName(n, "file", taken)),
     ).toEqual([
       "file",
       "file_1",
