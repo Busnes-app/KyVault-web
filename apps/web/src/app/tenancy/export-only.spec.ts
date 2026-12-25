@@ -19,6 +19,7 @@ import { UserId } from "@bitwarden/common/types/guid";
 
 import {
   ExportOnlySignalRConnectionService,
+  OrganizationActiveError,
   exportOnlyFetchGate,
   exportOnlyRedirectGuard,
   exportOnlySessionGuard,
@@ -98,7 +99,9 @@ function apiWithServer(token: string, gate: boolean) {
     const path = `${request.method} ${new URL(request.url).pathname}`;
     network.push(path);
     const ok =
-      path === "GET /api/tenancy/export" || path === "GET /api/tenancy/export/attachments/c1/a1";
+      path === "GET /api/tenancy/export" ||
+      path === "GET /api/tenancy/export/session" ||
+      path === "GET /api/tenancy/export/attachments/c1/a1";
     return {
       ok,
       status: ok ? 200 : 403,
@@ -168,6 +171,25 @@ describe("exportOnlyFetchGate", () => {
       ).rejects.toMatchObject({ statusCode: status });
       expect(logout).not.toHaveBeenCalled();
     }
+  });
+
+  it("tells a session that expired because the organisation is active again", async () => {
+    const { api, logout } = apiWithServer(exportToken, true);
+    const ask = () => api.send("GET", "/tenancy/export/session", null, userId, false);
+    await expect(ask()).resolves.toBeUndefined();
+    for (const [reason, active] of [
+      ["organization-active", true],
+      ["something-else", false],
+    ] as const) {
+      jest.spyOn(api, "nativeFetch").mockResolvedValue({
+        status: 401,
+        headers: new Headers({ "X-Ky-Session-Ended": reason }),
+      } as Response);
+      const error = await ask().catch((e) => e);
+      expect(error).toMatchObject({ statusCode: 401 });
+      expect(error instanceof OrganizationActiveError).toBe(active);
+    }
+    expect(logout).not.toHaveBeenCalled();
   });
 
   it("reports a refused key hand-over without a logout", async () => {

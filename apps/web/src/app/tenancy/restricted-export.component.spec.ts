@@ -20,6 +20,8 @@ import { DialogService } from "@bitwarden/components";
 import { ManagedSettingsService } from "@bitwarden/managed-settings";
 import { ManagedSettingsClient } from "@bitwarden/sdk-internal";
 
+import { OrganizationActiveError } from "./export-only";
+import { VaultKeyringService } from "./keyring/vault-keyring.service";
 import { unlockRestrictedExport } from "./restricted-export";
 import { RestrictedExportComponent } from "./restricted-export.component";
 import {
@@ -42,6 +44,11 @@ describe("RestrictedExportComponent", () => {
   const sdkClients = mock<SdkClientFactory>();
   const i18n = mock<I18nService>();
   const timeouts = mock<VaultTimeoutSettingsService>();
+  const keyring = { pending: jest.fn(), signIn: jest.fn() };
+  /** The page's own question whether the session still serves; everything else is `api.send`. */
+  const session = jest.fn();
+  const send = (...args: unknown[]) =>
+    args[1] === "/tenancy/export/session" ? session() : (api.send as jest.Mock)(...args);
   const account$ = new BehaviorSubject<{ id: UserId; email: string } | null>(null);
   /** The master password prompt before the readable export. */
   const prompt = jest.spyOn(UserVerificationDialogComponent, "open");
@@ -82,7 +89,8 @@ describe("RestrictedExportComponent", () => {
       imports: [RestrictedExportComponent, NoopAnimationsModule],
       providers: [
         provideRouter([]),
-        { provide: ApiService, useValue: api },
+        { provide: ApiService, useValue: { send } },
+        { provide: VaultKeyringService, useValue: keyring },
         { provide: AccountService, useValue: { activeAccount$: account$ } },
         { provide: TokenService, useValue: tokens },
         { provide: FileDownloadService, useValue: downloads },
@@ -624,5 +632,128 @@ describe("RestrictedExportComponent", () => {
     expect(component["busy"]()).toBe(false);
     expect(component["error"]()).toContain("could not be decrypted");
     expect(downloads.download).not.toHaveBeenCalled();
+  });
+
+  describe("once the organisation is active again", () => {
+    const active = new OrganizationActiveError({ message: "x" }, 401);
+    const watched = async (test: () => Promise<void>) => {
+      fixture.destroy(); // Its timer is a real one.
+      jest.useFakeTimers({ doNotFake: ["nextTick", "setImmediate", "queueMicrotask"] });
+      session.mockClear();
+      try {
+        fixture = TestBed.createComponent(RestrictedExportComponent);
+        component = fixture.componentInstance;
+        fixture.detectChanges();
+        await test();
+      } finally {
+        fixture.destroy();
+        jest.useRealTimers();
+      }
+    };
+
+    it("signs in again by itself while the page stands open, and saves nothing", () =>
+      watched(async () => {
+        await enterPassword(password);
+        const key = component["opened"]()!.userKey;
+        await jest.advanceTimersByTimeAsync(14_000);
+        expect(keyring.signIn).not.toHaveBeenCalled();
+        session.mockRejectedValue(active);
+        await jest.advanceTimersByTimeAsync(1_000);
+        fixture.detectChanges();
+
+        expect(keyring.signIn.mock.calls).toEqual([["again"]]);
+        expect(key.every((byte) => byte === 0)).toBe(true);
+        expect(page().querySelector("[role=status]")!.textContent).toContain("active again");
+        expect(component["error"]()).toBe("");
+        expect(logout.logout).not.toHaveBeenCalled();
+        // Nothing starts any more while the browser leaves the page.
+        await enterPassword(password);
+        await jest.advanceTimersByTimeAsync(60_000);
+        expect(component["opened"]()).toBeNull();
+        expect(session).toHaveBeenCalledTimes(2);
+        expect(keyring.signIn).toHaveBeenCalledTimes(1);
+      }));
+
+    it("asks at once when the tab comes back into view", () =>
+      watched(async () => {
+        await jest.advanceTimersByTimeAsync(1_000);
+        session.mockRejectedValue(active);
+        document.dispatchEvent(new Event("visibilitychange"));
+        await jest.advanceTimersByTimeAsync(0);
+        expect(keyring.signIn).toHaveBeenCalledTimes(1);
+      }));
+
+    it("also in the middle of an export, which saves nothing", async () => {
+      const withFiles = JSON.parse(JSON.stringify(data));
+      withFiles.ciphers[0].attachments = [{ id: "att1" }];
+      api.send.mockImplementation((_method, path: string) =>
+        path === "/tenancy/export" ? Promise.resolve(withFiles) : Promise.reject(active),
+      );
+      await enterPassword(password);
+      await component["downloadEncrypted"]();
+      expect(keyring.signIn.mock.calls).toEqual([["again"]]);
+      expect(component["error"]()).toBe("");
+      expect(component["busy"]()).toBe(false);
+      expect(downloads.download).not.toHaveBeenCalled();
+    });
+
+    it("does so once per sign-in, and then leaves it to the person", () =>
+      watched(async () => {
+        session.mockRejectedValue(active);
+        await jest.advanceTimersByTimeAsync(15_000);
+        fixture.destroy();
+        fixture = TestBed.createComponent(RestrictedExportComponent);
+        component = fixture.componentInstance;
+        fixture.detectChanges();
+        await jest.advanceTimersByTimeAsync(15_000);
+        expect(keyring.signIn).toHaveBeenCalledTimes(1);
+        expect(component["error"]()).toContain("Sign out, then sign in");
+      }));
+
+    it.each([
+      [401, 1],
+      [403, 3],
+      [404, 1],
+      [503, 3],
+    ])("never signs in on another answer: %s", (status, asked) =>
+      watched(async () => {
+        session.mockRejectedValue(new ErrorResponse({ message: "x" }, status));
+        document.dispatchEvent(new Event("visibilitychange"));
+        await enterPassword(password);
+        session.mockClear();
+        await jest.advanceTimersByTimeAsync(15_000);
+        await jest.advanceTimersByTimeAsync(30_000);
+        expect(session).toHaveBeenCalledTimes(asked);
+        expect(component["opened"]()).not.toBeNull();
+        expect(keyring.signIn).not.toHaveBeenCalled();
+      }),
+    );
+
+    it("says so when the sign-in ended while the page was locked", () =>
+      watched(async () => {
+        session.mockRejectedValue(new ErrorResponse({ message: "x" }, 401));
+        await jest.advanceTimersByTimeAsync(15_000);
+        expect(component["error"]()).toContain("Your access has ended. Sign in again");
+        expect(keyring.signIn).not.toHaveBeenCalled();
+      }));
+
+    it("asks again after a question that was never answered", () =>
+      watched(async () => {
+        await jest.advanceTimersByTimeAsync(1_000);
+        session.mockReturnValueOnce(new Promise(() => {}));
+        await jest.advanceTimersByTimeAsync(14_000 + 60_000);
+        session.mockRejectedValue(active);
+        await jest.advanceTimersByTimeAsync(15_000);
+        expect(keyring.signIn).toHaveBeenCalledTimes(1);
+      }));
+
+    it("asks nobody any more once the page is gone", () =>
+      watched(async () => {
+        fixture.destroy();
+        session.mockClear();
+        document.dispatchEvent(new Event("visibilitychange"));
+        await jest.advanceTimersByTimeAsync(60_000);
+        expect(session).not.toHaveBeenCalled();
+      }));
   });
 });

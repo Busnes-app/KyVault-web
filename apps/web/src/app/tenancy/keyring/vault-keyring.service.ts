@@ -45,7 +45,8 @@ import { UnlockMethod, UnlockService } from "@bitwarden/unlock";
 
 /** sessionStorage: the public `keyring_pk` of the sign-in in flight (as Chat). */
 export const PENDING_KEY = "ky-vault-keyring-pending";
-/** sessionStorage: why the next SSO start carries a keyring: `fresh` (D6 unlock) or `optin` (D3). */
+/** sessionStorage: why the next SSO start carries a keyring: `fresh` (D6 unlock), `optin` (D3)
+ * or `again` (the organisation of an export-only session is active again; an ordinary sign-in). */
 export const START_KEY = "ky-vault-keyring-start";
 const DECLINED_KEY = "ky-vault-keyring-declined:";
 /** localStorage: this browser has opened a vault with the keyring, so later sign-ins re-authenticate (D6). */
@@ -526,8 +527,8 @@ export class VaultKeyringService {
     }
   }
 
-  /** Starts a keyring sign-in from the lock screen (D6) or for the D3 opt-in, through `/sso`. */
-  async signIn(reason: "fresh" | "optin"): Promise<void> {
+  /** Starts a sign-in through `/sso` although an account is signed in already (`START_KEY`). */
+  async signIn(reason: "fresh" | "optin" | "again"): Promise<void> {
     sessionStorage.setItem(START_KEY, reason);
     await this.router.navigate(["/sso"]);
   }

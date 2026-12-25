@@ -10,7 +10,12 @@ const LONGEST_PAUSE = 30_000;
 /** The page locked, signed out or went away: whatever was going on ends without a word. */
 export class StoppedError extends Error {}
 /** The server refused the session: the export is closed. */
-export class AccessEndedError extends Error {}
+export class AccessEndedError extends Error {
+  /** `reason` is the server's own answer. */
+  constructor(readonly reason: unknown) {
+    super("Access has ended");
+  }
+}
 
 /** No data came for `STALL_LIMIT`. */
 class StalledError extends Error {}
@@ -153,7 +158,7 @@ export async function getAll<T>(
   const run = new AbortController();
   const stop = () => run.abort();
   let timeUp = false;
-  let accessEnded = false;
+  let refusal: unknown = null;
 
   const worker = async () => {
     while (queue.length > 0 && !run.signal.aborted) {
@@ -176,7 +181,7 @@ export async function getAll<T>(
         body = await get(job.file, run.signal);
       } catch (error) {
         if (refused(error)) {
-          accessEnded = true;
+          refusal = error;
           stop();
           return;
         }
@@ -204,7 +209,7 @@ export async function getAll<T>(
   try {
     await Promise.all(Array.from({ length: parallel }, worker));
   } catch (error) {
-    if (!accessEnded) {
+    if (refusal === null) {
       throw error;
     }
   } finally {
@@ -214,8 +219,8 @@ export async function getAll<T>(
   if (signal.aborted) {
     throw new StoppedError();
   }
-  if (accessEnded) {
-    throw new AccessEndedError();
+  if (refusal !== null) {
+    throw new AccessEndedError(refusal);
   }
   return timeUp;
 }

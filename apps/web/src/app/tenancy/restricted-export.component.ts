@@ -20,6 +20,7 @@ import { ApiService } from "@bitwarden/common/abstractions/api.service";
 import { AccountService } from "@bitwarden/common/auth/abstractions/account.service";
 import { TokenService } from "@bitwarden/common/auth/abstractions/token.service";
 import { VaultTimeoutSettingsService } from "@bitwarden/common/key-management/vault-timeout";
+import { ErrorResponse } from "@bitwarden/common/models/response/error.response";
 import { FileDownloadService } from "@bitwarden/common/platform/abstractions/file-download/file-download.service";
 import { SdkClientFactory } from "@bitwarden/common/platform/abstractions/sdk/sdk-client-factory";
 import { Utils } from "@bitwarden/common/platform/misc/utils";
@@ -36,7 +37,13 @@ import { ManagedSettingsService } from "@bitwarden/managed-settings";
 import { PasswordManagerClient } from "@bitwarden/sdk-internal";
 import { ExportHelper } from "@bitwarden/vault-export-core";
 
-import { EXPORT_PATH, exportSecondsLeft } from "./export-only";
+import {
+  EXPORT_PATH,
+  EXPORT_SESSION_PATH,
+  OrganizationActiveError,
+  exportSecondsLeft,
+  mayResume,
+} from "./export-only";
 import { VaultKeyringService, wrapContext } from "./keyring/vault-keyring.service";
 import {
   ExportTooLargeError,
@@ -69,6 +76,8 @@ const SESSION_MARGIN = 20;
 const MAX_LOCK_DELAY = 60 * 60_000;
 /** The page locks after this many minutes at most, whatever the vault timeout says. */
 const LONGEST_UNLOCK = 15;
+/** How often the open page asks whether the organisation works normally again. */
+const SESSION_CHECK = 15_000;
 /** How long loading the export itself is tried again while the server is busy (tries). */
 const LOAD_TRIES = 5;
 
@@ -100,6 +109,18 @@ export class RestrictedExportComponent implements OnInit, OnDestroy {
     timer: undefined as ReturnType<typeof setTimeout> | undefined,
     /** The timeout ran out during a download: lock as soon as that ends. */
     due: false,
+  };
+
+  /** `SESSION_CHECK`: the timer, and whether the page is asking or already leaving. */
+  private readonly watch = {
+    timer: undefined as ReturnType<typeof setInterval> | undefined,
+    asking: false,
+    leaving: false,
+  };
+  private readonly onVisible = () => {
+    if (document.visibilityState === "visible") {
+      void this.checkSession();
+    }
   };
 
   /** Ends whatever is going on, a request that hangs too, once the export closes (`clear`). */
@@ -142,12 +163,72 @@ export class RestrictedExportComponent implements OnInit, OnDestroy {
   ngOnDestroy(): void {
     this.clear();
     this.current.work.abort(); // Nothing starts any more.
+    this.stopWatching();
   }
 
   async ngOnInit(): Promise<void> {
+    // Whoever pays in another tab comes back to this one. Outside the zone, as the lock timer.
+    this.zone.runOutsideAngular(() => {
+      this.watch.timer = setInterval(() => void this.checkSession(), SESSION_CHECK);
+      document.addEventListener("visibilitychange", this.onVisible);
+    });
+    void this.checkSession(); // The organisation may be active already, after a reload.
     if (this.krotri && this.keyring.pending()) {
       await this.unlockWithKeyring();
     }
+  }
+
+  /**
+   * Once the organisation works normally again, the server has ended this session as expired: the
+   * page goes through the sign-in again by itself, which opens the vault. Nothing here is saved.
+   */
+  private async checkSession(): Promise<void> {
+    const account = this.account();
+    if (this.watch.asking || this.watch.leaving || !account) {
+      return;
+    }
+    this.watch.asking = true;
+    try {
+      await withStallLimit(this.current.work.signal, () =>
+        this.api.send("GET", EXPORT_SESSION_PATH, null, account.id, false),
+      );
+    } catch (error) {
+      if (error instanceof OrganizationActiveError) {
+        await this.zone.run(() => this.signInAgain(account.id));
+      } else if (error instanceof ErrorResponse && [401, 404].includes(error.statusCode)) {
+        this.stopWatching(); // Ended otherwise, or a server that cannot say.
+        if (error.statusCode === 401 && !this.unlocked() && !this.busy()) {
+          this.zone.run(() => this.accessEnded());
+        }
+      }
+    } finally {
+      this.watch.asking = false;
+    }
+  }
+
+  private stopWatching(): void {
+    clearInterval(this.watch.timer);
+    document.removeEventListener("visibilitychange", this.onVisible);
+  }
+
+  private async signInAgain(userId: UserId): Promise<void> {
+    if (this.watch.leaving) {
+      return;
+    }
+    this.watch.leaving = true;
+    this.stopWatching();
+    const token = await this.tokens.getAccessToken(userId);
+    this.clear();
+    this.current.work.abort(); // This session can do nothing more.
+    this.error.set("");
+    if (!mayResume(token)) {
+      this.error.set(
+        "Your organisation is active again. Sign out, then sign in to open your vault.",
+      );
+      return;
+    }
+    this.message.set("Your organisation is active again. Signing you in…");
+    await this.keyring.signIn("again");
   }
 
   /**
@@ -169,7 +250,11 @@ export class RestrictedExportComponent implements OnInit, OnDestroy {
       if (signal.aborted) {
         return;
       }
-      if (error instanceof AccessEndedError || refused(error)) {
+      const active = this.activeAgain(error);
+      const account = this.account();
+      if (active && account) {
+        await this.signInAgain(account.id);
+      } else if (error instanceof AccessEndedError || refused(error)) {
         this.accessEnded();
       } else if (error instanceof ExportTooLargeError) {
         this.error.set(
@@ -283,6 +368,12 @@ export class RestrictedExportComponent implements OnInit, OnDestroy {
   private lock(): void {
     this.clear();
     this.error.set("Your export locked again. Unlock it again to continue.");
+  }
+
+  private activeAgain(error: unknown): boolean {
+    return (
+      (error instanceof AccessEndedError ? error.reason : error) instanceof OrganizationActiveError
+    );
   }
 
   /** Nothing is saved: part of an export would look like all of it. */
