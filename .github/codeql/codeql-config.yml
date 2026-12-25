@@ -1,7 +1,7 @@
 name: "KyVault-web CodeQL"
 
 queries:
-  - uses: security-and-quality
+  - uses: security-extended
 
 # Exclude generated build outputs, non-shipped Storybook/Playwright tooling,
 # and test mock/snapshot artifacts. Shipped apps (apps/web, apps/browser),
