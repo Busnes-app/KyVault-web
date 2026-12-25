@@ -1278,19 +1278,21 @@ export class ApiService implements ApiServiceAbstraction {
     let accessToken = await this.tokenService.getAccessToken(userId);
     if (
       (await this.tokenService.tokenNeedsRefresh(userId)) &&
-      !(await this.isUnexpiredExportOnly(userId, accessToken))
+      !(await this.isExportOnly(accessToken))
     ) {
       accessToken = await this.refreshToken(userId);
     }
     return accessToken;
   }
 
-  /** A hosted export-only session has no refresh token: its token serves until it expires. */
-  private async isUnexpiredExportOnly(userId: UserId, accessToken: string): Promise<boolean> {
+  /**
+   * A hosted export-only session has no refresh token. Its token is never renewed, whatever this
+   * computer's clock says: the server decides when it has ended.
+   */
+  private async isExportOnly(accessToken: string): Promise<boolean> {
     return (
       accessToken != null &&
-      (await this.tokenService.decodeAccessToken(accessToken))?.export_only === true &&
-      !(await this.tokenService.tokenNeedsRefresh(userId, 0))
+      (await this.tokenService.decodeAccessToken(accessToken))?.export_only === true
     );
   }
 

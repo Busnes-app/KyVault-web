@@ -5,6 +5,7 @@ import { mock } from "jest-mock-extended";
 import * as JSZip from "jszip";
 import { BehaviorSubject, of } from "rxjs";
 
+import { UserVerificationDialogComponent } from "@bitwarden/auth/angular";
 import { LogoutService } from "@bitwarden/auth/common";
 import { ApiService } from "@bitwarden/common/abstractions/api.service";
 import { AccountService } from "@bitwarden/common/auth/abstractions/account.service";
@@ -24,6 +25,7 @@ import { RestrictedExportComponent } from "./restricted-export.component";
 import {
   addFiles,
   email,
+  fileResponse,
   newSdkClient,
   password,
   restrictedExportFixture,
@@ -40,7 +42,12 @@ describe("RestrictedExportComponent", () => {
   const sdkClients = mock<SdkClientFactory>();
   const i18n = mock<I18nService>();
   const timeouts = mock<VaultTimeoutSettingsService>();
-  const account$ = new BehaviorSubject({ id: userId, email });
+  const account$ = new BehaviorSubject<{ id: UserId; email: string } | null>(null);
+  /** The master password prompt before the readable export. */
+  const prompt = jest.spyOn(UserVerificationDialogComponent, "open");
+  const confirmed = { userAction: "confirm", verificationSuccess: true } as const;
+  const token = (seconds: number) =>
+    `e30.${Buffer.from(JSON.stringify({ export_only: true, nbf: 1000, exp: 1000 + seconds })).toString("base64url")}.sig`;
   let fixture: ComponentFixture<RestrictedExportComponent>;
   let component: RestrictedExportComponent;
 
@@ -63,9 +70,12 @@ describe("RestrictedExportComponent", () => {
 
   beforeEach(async () => {
     jest.resetAllMocks();
+    sessionStorage.clear();
+    account$.next({ id: userId, email });
+    prompt.mockResolvedValue(confirmed);
     i18n.t.mockImplementation((key) => key);
     timeouts.getVaultTimeoutByUserId$.mockReturnValue(of(1));
-    tokens.tokenSecondsRemaining.mockResolvedValue(900);
+    tokens.getAccessToken.mockResolvedValue(token(900));
     api.send.mockResolvedValue(JSON.parse(JSON.stringify(data)));
     sdkClients.createSdkClient.mockImplementation(() => Promise.resolve(newSdkClient()));
     await TestBed.configureTestingModule({
@@ -149,10 +159,7 @@ describe("RestrictedExportComponent", () => {
       global.fetch = jest.fn(async (url: string) => {
         fetched.push(url);
         const body = bodies[new URL(url).pathname.slice(1)];
-        return {
-          status: body ? 200 : 403,
-          arrayBuffer: () => Promise.resolve(new Uint8Array(body ?? []).buffer),
-        };
+        return fileResponse(body && Uint8Array.from(body));
       }) as any;
     });
 
@@ -184,6 +191,17 @@ describe("RestrictedExportComponent", () => {
       expect(component["message"]()).toBe("Encrypted export downloaded, with its attachments.");
     });
 
+    it("refuses an export too large for one zip before it downloads anything", async () => {
+      const large = JSON.parse(JSON.stringify(withFiles));
+      large.ciphers[0].attachments[0].size = String(2 ** 32);
+      api.send.mockResolvedValue(large);
+      await enterPassword(password);
+      await component["downloadEncrypted"]();
+      expect(component["error"]()).toContain("too large for one file");
+      expect(fetched).toEqual([]);
+      expect(downloads.download).not.toHaveBeenCalled();
+    });
+
     it("still downloads, and says how many attachments are missing", async () => {
       delete bodies.att2;
       try {
@@ -211,6 +229,7 @@ describe("RestrictedExportComponent", () => {
     let onFetch: (id: string) => Promise<void> | void;
 
     beforeAll(() => {
+      withFiles.ciphers = withFiles.ciphers.slice(0, 1);
       stored = addFiles(
         withFiles,
         0,
@@ -221,7 +240,6 @@ describe("RestrictedExportComponent", () => {
 
     beforeEach(() => {
       onFetch = () => {};
-      dialogs.openSimpleDialog.mockResolvedValue(true);
       api.send.mockImplementation(async (_method, path: string) =>
         path === "/tenancy/export"
           ? JSON.parse(JSON.stringify(withFiles))
@@ -230,8 +248,7 @@ describe("RestrictedExportComponent", () => {
       global.fetch = jest.fn(async (url: string) => {
         const name = new URL(url).pathname.slice(1);
         await onFetch(name);
-        const body = stored[name];
-        return { status: 200, arrayBuffer: () => Promise.resolve(Uint8Array.from(body).buffer) };
+        return fileResponse(stored[name]);
       }) as any;
     });
 
@@ -270,22 +287,93 @@ describe("RestrictedExportComponent", () => {
       expect(downloads.download.mock.calls[0][0].fileName).toContain("incomplete");
       expect(component["missing"]()).toEqual(["Bank: f1.txt"]);
       expect(page().textContent).toContain("Bank: f1.txt");
-      expect(component["message"]()).toContain("1 attachment(s) are not in the file");
+      expect(component["message"]()).toContain("The encrypted export still holds them");
+      expect(component["message"]()).not.toContain("could not be downloaded");
     });
 
     it("finishes the downloads that have begun when the session ends, and asks for no more", async () => {
-      onFetch = () => {
-        tokens.tokenSecondsRemaining.mockResolvedValue(3);
-      };
       await enterPassword(password);
-      await component["downloadDecrypted"]();
+      const now = performance.now.bind(performance);
+      const clock = jest.spyOn(performance, "now");
+      onFetch = () => {
+        clock.mockImplementation(() => now() + 890_000);
+      };
+      try {
+        await component["downloadDecrypted"]();
+      } finally {
+        clock.mockRestore();
+      }
 
       expect(api.send).toHaveBeenCalledTimes(1 + 4);
-      expect((await savedZip()).file(/attachments\/Bank\/f/)).toHaveLength(4);
+      const zip = await savedZip();
+      expect(zip.file(/attachments\/Bank\/f/)).toHaveLength(4);
+      expect(await zip.file("INCOMPLETE.txt")!.async("string")).toContain(
+        "could not be downloaded",
+      );
       expect(component["missing"]()).toEqual(["Bank: f4.txt", "Bank: f5.txt"]);
-      expect(component["message"]()).toContain("Your sign-in ended before everything");
+      expect(component["message"]()).toContain("your sign-in ended first");
+      expect(component["message"]()).not.toContain("still holds them");
       expect(logout.logout).not.toHaveBeenCalled();
     });
+
+    it("says how far it is, in an area that is always there", async () => {
+      const area = page().querySelector("[role=status]")!;
+      expect(page().querySelector("[role=alert]")).not.toBeNull();
+      await enterPassword(password);
+      const seen: string[] = [];
+      onFetch = () => {
+        fixture.detectChanges();
+        seen.push(area.textContent!.trim());
+      };
+      await component["downloadDecrypted"]();
+      fixture.detectChanges();
+      expect(seen[0]).toContain("Downloading attachments: 0 of 6");
+      expect(seen[5]).toMatch(/[1-5] of 6/);
+      expect(area.textContent).toContain("Unencrypted export downloaded");
+    });
+
+    it.each(["signOut", "account", "destroy"] as const)(
+      "ends a download that hangs at once, wipes key and files, and can unlock again: %s",
+      async (how) => {
+        await enterPassword(password);
+        const key = component["opened"]()!.userKey;
+        const client = newSdkClient();
+        const free = jest.spyOn(client, "free");
+        sdkClients.createSdkClient.mockResolvedValue(client);
+        // Two files arrive, one body and every later link never do.
+        api.send.mockImplementation((_method, path: string) =>
+          /file[012]$/.test(path)
+            ? Promise.resolve({ url: `https://bucket.test/${path.split("/").pop()}` })
+            : new Promise(() => {}),
+        );
+        const signals: AbortSignal[] = [];
+        const answer = global.fetch;
+        global.fetch = jest.fn((url: string, init: RequestInit) => {
+          signals.push(init.signal!);
+          return url.endsWith("file2") ? new Promise(() => {}) : answer(url, init);
+        }) as any;
+        const running = component["downloadDecrypted"]();
+        while (component["progress"]()?.done !== 2) {
+          await new Promise((resolve) => setTimeout(resolve, 5));
+        }
+
+        if (how === "signOut") {
+          await component["signOut"]();
+        } else if (how === "account") {
+          account$.next({ id: "another" as UserId, email: "b@example.test" });
+        } else {
+          fixture.destroy();
+        }
+        await running;
+
+        expect(signals.at(-1)!.aborted).toBe(true);
+        expect(key.every((byte) => byte === 0)).toBe(true);
+        expect(free).toHaveBeenCalled();
+        expect(component["busy"]()).toBe(false);
+        expect(component["error"]()).toBe("");
+        expect(downloads.download).not.toHaveBeenCalled();
+      },
+    );
 
     it.each([
       [401, "downloadDecrypted"],
@@ -333,8 +421,9 @@ describe("RestrictedExportComponent", () => {
       try {
         await enterPassword(password);
         const key = component["opened"]()!.userKey;
+        jest.advanceTimersByTime(59_000);
         onFetch = () => {
-          jest.advanceTimersByTime(60_000);
+          jest.advanceTimersByTime(1_000);
           expect(component["opened"]()).not.toBeNull();
         };
         await component["downloadEncrypted"]();
@@ -342,7 +431,7 @@ describe("RestrictedExportComponent", () => {
         expect(downloads.download).toHaveBeenCalledTimes(1);
         expect(component["opened"]()).toBeNull();
         expect(key.every((byte) => byte === 0)).toBe(true);
-        expect(component["message"]()).toContain("Encrypted export downloaded");
+        expect(component["message"]()).toBe("Encrypted export downloaded, with its attachments.");
         expect(component["error"]()).toContain("locked again");
       } finally {
         jest.useRealTimers();
@@ -355,8 +444,9 @@ describe("RestrictedExportComponent", () => {
       jest.useFakeTimers({ doNotFake: ["nextTick", "setImmediate", "queueMicrotask"] });
       try {
         await enterPassword(password);
+        jest.advanceTimersByTime(59_000);
         onFetch = () => {
-          jest.advanceTimersByTime(60_000);
+          jest.advanceTimersByTime(1_000);
         };
         await component["downloadDecrypted"]();
       } finally {
@@ -367,27 +457,34 @@ describe("RestrictedExportComponent", () => {
 
       expect(downloads.download).toHaveBeenCalledTimes(1);
       expect(component["opened"]()).toBeNull();
-      expect(component["message"]()).toContain("1 attachment(s) are not in the file");
+      expect(component["message"]()).toContain("1 part(s) that did not open");
       expect(page().textContent).not.toContain("f1.txt");
     });
 
     it.each(["downloadDecrypted", "downloadEncrypted"] as const)(
-      "saves nothing once signed out while %s builds the zip",
+      "saves nothing once signed out while %s builds the zip, and shows an error there",
       async (run) => {
-        await enterPassword(password);
-        const generate = jest
-          .spyOn(JSZip.prototype, "generateAsync")
-          .mockImplementation(async () => {
-            await component["signOut"]();
-            return new Blob([]);
-          });
+        const build = jest.spyOn(JSZip.prototype, "generateInternalStream");
         try {
+          await enterPassword(password);
+          build.mockImplementation(() => {
+            throw new Error("out of memory");
+          });
           await component[run]();
-          expect(generate).toHaveBeenCalledTimes(1);
-        } finally {
-          generate.mockRestore();
-        }
+          expect(component["error"]()).toMatch(/could not be (made|decrypted)/);
+          expect(component["busy"]()).toBe(false);
 
+          const stream = {
+            on: () => stream,
+            resume: () => component["signOut"](),
+            pause: () => {},
+          };
+          build.mockImplementation(() => stream as any);
+          await component[run]();
+          expect(build).toHaveBeenCalledTimes(2);
+        } finally {
+          build.mockRestore();
+        }
         expect(downloads.download).not.toHaveBeenCalled();
         expect(component["message"]()).toBe("");
       },
@@ -403,14 +500,42 @@ describe("RestrictedExportComponent", () => {
     });
   });
 
-  it("decrypts locally only after the plaintext warning is accepted", async () => {
+  it("decrypts locally only after the master password was entered again", async () => {
     await enterPassword(password);
 
-    dialogs.openSimpleDialog.mockResolvedValue(false);
+    prompt.mockResolvedValue({ userAction: "cancel", verificationSuccess: false });
     await component["downloadDecrypted"]();
     expect(downloads.download).not.toHaveBeenCalled();
 
-    dialogs.openSimpleDialog.mockResolvedValue(true);
+    prompt.mockResolvedValue(confirmed);
+    await component["downloadDecrypted"]();
+    const options = prompt.mock.calls[1][1];
+    expect(options.bodyText).toBe("exportUnencryptedWarningDesc");
+    const { verificationFn } = options.verificationType as {
+      verificationFn: (v: { secret: string }) => Promise<boolean>;
+    };
+    await expect(verificationFn({ secret: "wrong password" })).rejects.toBeDefined();
+    await expect(verificationFn({ secret: password })).resolves.toBe(true);
+
+    const doc = JSON.parse(await savedText(0));
+    expect(doc.encrypted).toBe(false);
+    expect(doc.items.map((i: { name: string }) => i.name)).toContain("Bank");
+    // One item and one name do not open: the file and the list say so without any attachment.
+    expect(downloads.download.mock.calls[0][0].fileName).toMatch(/_incomplete_export_\d+\.json$/);
+    expect(component["missing"]()).toHaveLength(2);
+    expect(component["message"]()).toBe(
+      "Unencrypted export downloaded. Not in the file: 2 part(s) that did not open and 1 item(s) in the trash. The encrypted export still holds them.",
+    );
+    // The SDK client never gets a token, and nothing goes back to the server.
+    const tokenProvider = sdkClients.createSdkClient.mock.calls[0][0];
+    await expect(tokenProvider.get_access_token()).resolves.toBeUndefined();
+    expect(api.send).toHaveBeenCalledTimes(1);
+  });
+
+  it("only warns somebody who has no master password", async () => {
+    await enterPassword(password);
+    component["opened"]()!.data.key = "";
+    dialogs.openSimpleDialog.mockResolvedValue(false);
     await component["downloadDecrypted"]();
     expect(dialogs.openSimpleDialog).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -418,16 +543,28 @@ describe("RestrictedExportComponent", () => {
         type: "warning",
       }),
     );
-    const doc = JSON.parse(await savedText(0));
-    expect(doc.encrypted).toBe(false);
-    expect(doc.items.map((i: { name: string }) => i.name)).toContain("Bank");
-    expect(component["message"]()).toBe(
-      "Unencrypted export downloaded. 1 item(s) could not be decrypted and 1 item(s) in the trash are not in the file; the encrypted export still holds them.",
-    );
-    // The SDK client never gets a token, and nothing goes back to the server.
-    const tokenProvider = sdkClients.createSdkClient.mock.calls[0][0];
-    await expect(tokenProvider.get_access_token()).resolves.toBeUndefined();
-    expect(api.send).toHaveBeenCalledTimes(1);
+    expect(prompt).not.toHaveBeenCalled();
+    expect(downloads.download).not.toHaveBeenCalled();
+  });
+
+  it("opens nothing after a sign-out while the export was loading", async () => {
+    let answer: (value: unknown) => void = () => {};
+    api.send.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+    const input = component["password"];
+    input.setValue(password);
+    const unlocking = component["unlock"]();
+    await component["signOut"]();
+    await unlocking;
+    answer(JSON.parse(JSON.stringify(data)));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(component["opened"]()).toBeNull();
+    expect(component["busy"]()).toBe(false);
+  });
+
+  it("says that access has ended when the server refuses the unlock", async () => {
+    api.send.mockRejectedValue(new ErrorResponse({ message: "x" }, 403));
+    await enterPassword(password);
+    expect(component["error"]()).toMatch(/^Your access has ended\. Sign in again/);
   });
 
   it("wipes the unlocked key on sign out", async () => {
@@ -455,7 +592,6 @@ describe("RestrictedExportComponent", () => {
 
       expect(key.every((byte) => byte === 0)).toBe(true);
       expect(component["opened"]()).toBeNull();
-      dialogs.openSimpleDialog.mockResolvedValue(true);
       await component["downloadDecrypted"]();
       await component["downloadEncrypted"]();
       expect(downloads.download).not.toHaveBeenCalled();
@@ -465,10 +601,10 @@ describe("RestrictedExportComponent", () => {
     }
   });
 
-  it("uses 15 minutes when the vault timeout is not a number", async () => {
+  it.each(["never", 240] as const)("locks after 15 minutes at most: %s", async (timeout) => {
     jest.useFakeTimers({ doNotFake: ["nextTick", "setImmediate", "queueMicrotask"] });
     try {
-      timeouts.getVaultTimeoutByUserId$.mockReturnValue(of("never" as const));
+      timeouts.getVaultTimeoutByUserId$.mockReturnValue(of(timeout));
       await enterPassword(password);
       jest.advanceTimersByTime(15 * 60_000 - 1);
       expect(component["opened"]()).not.toBeNull();
@@ -481,7 +617,6 @@ describe("RestrictedExportComponent", () => {
 
   it("recovers when the SDK client cannot start", async () => {
     await enterPassword(password);
-    dialogs.openSimpleDialog.mockResolvedValue(true);
     sdkClients.createSdkClient.mockRejectedValue(new Error("no sdk"));
 
     await component["downloadDecrypted"]();

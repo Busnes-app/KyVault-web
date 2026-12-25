@@ -34,6 +34,32 @@ export function isExportOnlyToken(token: string | null | undefined): boolean {
   }
 }
 
+/** sessionStorage, as the token itself: when this tab first saw the export-only token. */
+const RECEIVED_KEY = "ky-export-only-received";
+
+/** Runs evenly while the page lives, also when the computer's clock is set; comparable after a reload. */
+const pageClock = () => performance.timeOrigin + performance.now();
+
+/**
+ * How long an export-only token still serves, in seconds: its own lifetime less the time since this
+ * tab first saw it (`exportOnlyRedirectGuard`, right after the sign-in). The computer's clock may be
+ * wrong, so it is never compared with the server's times. Without both times the server decides.
+ */
+export function exportSecondsLeft(token: string | null | undefined): number {
+  const claims = token ? decodeJwtTokenToJson(token) : null;
+  if (typeof claims?.exp !== "number" || typeof claims.nbf !== "number") {
+    return claims == null ? 0 : Infinity;
+  }
+  const id = `${claims.nbf}-${claims.exp}`;
+  const now = pageClock();
+  const [seen, at] = (sessionStorage.getItem(RECEIVED_KEY) ?? "").split(" ");
+  if (seen !== id) {
+    sessionStorage.setItem(RECEIVED_KEY, `${id} ${now}`);
+  }
+  const since = seen === id ? Math.max(0, now - Number(at)) : 0;
+  return claims.exp - claims.nbf - since / 1000;
+}
+
 export async function isExportOnlySession(tokens: TokenService, userId: UserId): Promise<boolean> {
   return isExportOnlyToken(await tokens.getAccessToken(userId));
 }
@@ -59,7 +85,7 @@ export function exportOnlyFetchGate(): FetchMiddleware {
     if (exportRoute) {
       return next(request).then((response) => {
         // The export page says itself that access has ended; a logout would take it away mid-way.
-        if (request.method === "GET" && [401, 403].includes(response.status)) {
+        if ([401, 403].includes(response.status)) {
           throw new ErrorResponse({ message: "Access has ended." }, response.status);
         }
         return response;
@@ -93,7 +119,12 @@ export async function activeExportOnly(): Promise<boolean> {
   const accounts = inject(AccountService);
   const tokens = inject(TokenService);
   const account = await firstValueFrom(accounts.activeAccount$);
-  return account != null && (await isExportOnlySession(tokens, account.id));
+  const token = account == null ? null : await tokens.getAccessToken(account.id);
+  if (!isExportOnlyToken(token)) {
+    return false;
+  }
+  exportSecondsLeft(token); // The token's time starts here.
+  return true;
 }
 
 /** On the lock route: an export-only session never unlocks the vault, it goes to the export. */

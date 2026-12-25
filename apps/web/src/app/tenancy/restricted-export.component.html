@@ -21,8 +21,8 @@
     The export holds your own items and folders.
   </p>
   <p bitTypography="body1">
-    This sign-in lasts 15 minutes. A file that is being downloaded then still finishes. If others
-    are missing, the download is named "incomplete": sign in again and download it once more.
+    This sign-in lasts 15 minutes. A file that is being downloaded then still finishes. A download
+    that lacks anything is named "incomplete": sign in again and download it once more.
   </p>
 
   @if (!unlocked()) {
@@ -102,21 +102,22 @@
     </div>
   }
 
-  @if (busy()) {
-    <p role="status" class="tw-mt-4">Working…</p>
-  }
-  @if (message()) {
-    <p role="status" class="tw-mt-4">{{ message() }}</p>
-  }
+  <!-- Always there: a screen reader announces only what changes inside. -->
+  <div role="status" class="tw-mt-4">
+    @if (progress(); as p) {
+      Downloading attachments: {{ p.done }} of {{ p.total }}…
+    } @else if (busy()) {
+      Working…
+    }
+    {{ message() }}
+  </div>
   @if (missing().length > 0) {
-    <p bitTypography="body1">Attachments missing from the file:</p>
+    <p bitTypography="body1">Missing from the file:</p>
     <ul>
       @for (name of missing(); track $index) {
         <li>{{ name }}</li>
       }
     </ul>
   }
-  @if (error()) {
-    <p role="alert" class="tw-mt-4 tw-text-danger">{{ error() }}</p>
-  }
+  <div role="alert" class="tw-mt-4 tw-text-danger">{{ error() }}</div>
 </section>

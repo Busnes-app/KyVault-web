@@ -8,6 +8,7 @@ import { CipherResponse } from "@bitwarden/common/vault/models/response/cipher.r
 import { CipherView } from "@bitwarden/common/vault/models/view/cipher.view";
 import { FolderView } from "@bitwarden/common/vault/models/view/folder.view";
 import {
+  Cipher as SdkCipher,
   EncString as SdkEncString,
   Folder as SdkFolder,
   Kdf,
@@ -15,6 +16,8 @@ import {
   PureCrypto,
   UserId as SdkUserId,
 } from "@bitwarden/sdk-internal";
+
+import { orStopped } from "./restricted-export.download";
 
 /** `GET /api/tenancy/export` (KyVault-backend `src/api/core/tenancy.rs`). All ciphertext. */
 export type RestrictedExport = {
@@ -51,10 +54,13 @@ export function parseRestrictedExport(value: unknown): RestrictedExport {
   return data;
 }
 
-/** The attachments of the export's personal items, as `[cipherId, attachmentId]`. */
-export function exportAttachments(data: RestrictedExport): [string, string][] {
+/** An attachment as the server lists it; `size` is that of the encrypted body. */
+export type StoredFile = { cipherId: string; id: string; size: number };
+
+/** The attachments of the export's personal items. */
+export function exportAttachments(data: RestrictedExport): StoredFile[] {
   const safe = (id: unknown): id is string => typeof id === "string" && /^[A-Za-z0-9-]+$/.test(id);
-  const out: [string, string][] = [];
+  const out: StoredFile[] = [];
   for (const raw of data.ciphers as {
     id?: unknown;
     organizationId?: unknown;
@@ -63,47 +69,91 @@ export function exportAttachments(data: RestrictedExport): [string, string][] {
     if (raw.organizationId != null || !safe(raw.id) || !Array.isArray(raw.attachments)) {
       continue;
     }
-    for (const a of raw.attachments as { id?: unknown }[]) {
+    for (const a of raw.attachments as { id?: unknown; size?: unknown }[]) {
       if (safe(a.id)) {
-        out.push([raw.id, a.id]);
+        out.push({ cipherId: raw.id, id: a.id, size: Number(a.size) || 0 });
       }
     }
   }
   return out;
 }
 
-/** An incomplete file says so itself, also long after the page is closed. */
-function listMissing(zip: JSZip, missing: string[]): void {
-  if (missing.length > 0) {
-    zip.file(
-      "INCOMPLETE.txt",
-      ["These attachments are not in this file:", ...missing, ""].join("\n"),
-    );
+/** What an export file lacks, by name. */
+export type Missing = {
+  /** Did not open here; the encrypted export holds it. */
+  unopened: string[];
+  /** Attachments that could not be downloaded, so this visit saved them nowhere. */
+  notDownloaded: string[];
+};
+
+/** Zip files are written without the extension for larger ones, which not every system opens. */
+const MAX_ZIP_ENTRIES = 65_535;
+/** 4 GiB, less room for the names. */
+const MAX_ZIP_BYTES = 4_200_000_000;
+
+export class ExportTooLargeError extends Error {}
+
+/** Refuses what one zip file can't hold, best before it is downloaded. */
+export function assertFitsZip(entries: number, bytes: number): void {
+  if (entries >= MAX_ZIP_ENTRIES || bytes >= MAX_ZIP_BYTES) {
+    throw new ExportTooLargeError();
   }
 }
 
 /**
- * The encrypted export as a zip: `data.json` is the server's response unchanged, and
- * `attachments/<cipherId>/<attachmentId>` each attachment body as stored, still encrypted.
+ * An export as a zip: `data.json` and the files under their paths. One that lacks something says so
+ * itself, also long after the page is closed. Stops when `signal` ends, and then keeps nothing.
  */
-export function encryptedExportZip(
-  data: RestrictedExport,
-  bodies: Map<string, Uint8Array>,
-  missing: string[] = [],
+export async function exportZip(
+  json: string,
+  files: Map<string, Uint8Array>,
+  { unopened, notDownloaded }: Missing,
+  signal: AbortSignal,
 ): Promise<Blob> {
   const zip = new JSZip();
-  zip.file("data.json", JSON.stringify(data));
-  for (const [path, body] of bodies) {
-    zip.file(`attachments/${path}`, body);
+  zip.file("data.json", json);
+  let bytes = new Blob([json]).size;
+  for (const [path, body] of files) {
+    zip.file(path, body);
+    bytes += body.length;
   }
-  listMissing(zip, missing);
-  return zip.generateAsync({ type: "blob" });
+  if (unopened.length + notDownloaded.length > 0) {
+    const part = (title: string, names: string[]) =>
+      names.length === 0 ? [] : [title, ...names.map((name) => `- ${name}`), ""];
+    zip.file(
+      "INCOMPLETE.txt",
+      [
+        "This export is not complete.",
+        "",
+        ...part("These did not open. The encrypted export holds them:", unopened),
+        ...part("These attachments could not be downloaded:", notDownloaded),
+      ].join("\n"),
+    );
+  }
+  assertFitsZip(Object.keys(zip.files).length, bytes);
+
+  const parts: Uint8Array[] = [];
+  const stream = zip.generateInternalStream({ type: "uint8array" });
+  try {
+    await orStopped(
+      new Promise<void>((resolve, reject) =>
+        stream
+          .on("data", (part) => parts.push(part))
+          .on("error", reject)
+          .on("end", () => resolve())
+          .resume(),
+      ),
+      signal,
+    );
+    return new Blob(parts as BlobPart[], { type: "application/zip" });
+  } finally {
+    stream.pause();
+    parts.length = 0;
+  }
 }
 
 /** One attachment of the readable export: where it goes in the zip, and how to decrypt its body. */
-export type ReadableFile = {
-  cipherId: string;
-  id: string;
+export type ReadableFile = StoredFile & {
   /** For people: "item name: file name". */
   label: string;
   /** `attachments/<item name>/<file name>`, as in the stock zip export. */
@@ -111,44 +161,52 @@ export type ReadableFile = {
   decrypt: (body: Uint8Array) => Uint8Array;
 };
 
-/** A decrypted name as one safe path segment on every system, unique (ignoring case) in `taken`. */
-export function zipName(name: string, fallback: string, taken: Set<string>): string {
-  const clean = name
-    // eslint-disable-next-line no-control-regex -- control characters are what it removes
-    .replace(/[\u0000-\u001f\u007f/\\><:"|?*]+/g, "_")
-    .replace(/^\s+|[\s.]+$/g, "");
-  const dot = clean.lastIndexOf(".");
-  const hasSuffix = dot > 0 && clean.length - dot <= 16;
-  const suffix = hasSuffix ? clean.slice(dot) : "";
-  let stem = Array.from(hasSuffix ? clean.slice(0, dot) : clean)
-    .slice(0, 100)
-    .join("");
-  if (stem === "") {
-    stem = fallback;
-  } else if (/^(con|prn|aux|nul|com\d|lpt\d)(\.|$)/i.test(stem)) {
-    stem = `_${stem}`;
-  }
-  let out = stem + suffix;
-  for (let n = 1; taken.has(out.toLowerCase()); n++) {
-    out = `${stem}_${n}${suffix}`;
-  }
-  taken.add(out.toLowerCase());
-  return out;
-}
+const UNSAFE = /[\p{Cc}\p{Zl}\p{Zp}]|(?![\u200c\u200d])\p{Cf}/gu;
 
-/** The readable export as a zip: the stock JSON as `data.json`, and the decrypted attachments. */
-export function readableExportZip(
-  json: string,
-  files: Map<string, Uint8Array>,
-  missing: string[] = [],
-): Promise<Blob> {
-  const zip = new JSZip();
-  zip.file("data.json", json);
-  for (const [path, body] of files) {
-    zip.file(path, body);
+/** A decrypted name for a list: on one line, and without characters that hide or turn it. */
+const plain = (name: string): string => name.replace(UNSAFE, "_");
+
+/** A name as systems that ignore upper and lower case compare it. */
+const folded = (name: string) => name.normalize("NFC").toLowerCase();
+
+/**
+ * A decrypted name as one path segment that Windows, macOS, Linux and a zip can take, unique in
+ * `taken`. The rule and its tests are KyDrive's `safeName` (kydrive-server `web/src/vault/export.ts`),
+ * with 200 bytes at most: a forbidden or invisible character becomes "_", a trailing dot or space too,
+ * a reserved name gets a "_", a long one is cut before its ending, and one that is taken gets a number.
+ */
+export function zipName(name: string, taken: Set<string>): string {
+  const size = (t: string) => new TextEncoder().encode(t).length;
+  const cut = (t: string) => {
+    const dot = t.lastIndexOf(".");
+    const end = dot > 0 && t.length - dot <= 16 ? t.slice(dot) : "";
+    const base = [...t.slice(0, t.length - end.length)];
+    while (size(base.join("") + end) > 200) {
+      base.pop();
+    }
+    return { base: base.join(""), end };
+  };
+  // The two joiners stay: some scripts and emoji need them.
+  let safe = plain(name.normalize("NFC")).replace(/[<>:"/\\|?*]/g, "_") || "_";
+  // What a cut leaves can end in what may not end a name, and what is added can need another cut.
+  for (let was = ""; safe !== was;) {
+    was = safe;
+    const { base, end } = cut(safe);
+    safe = (base + end).replace(/[. ]+$/, (m) => "_".repeat(m.length));
+    if (/^(con|prn|aux|nul|com[0-9¹²³]|lpt[0-9¹²³]|desktop\.ini|thumbs\.db)(\.|$)/i.test(safe)) {
+      safe = "_" + safe;
+    }
+    if (/\.(lnk|local|scf|url|crswap|crdownload)$/i.test(safe)) {
+      safe += "_";
+    }
   }
-  listMissing(zip, missing);
-  return zip.generateAsync({ type: "blob" });
+  const { base, end } = cut(safe);
+  let out = base + end;
+  for (let n = 2; taken.has(folded(out)); n++) {
+    out = `${base} (${n})${end}`;
+  }
+  taken.add(folded(out));
+  return out;
 }
 
 function sdkKdf({ kdfType, iterations, memory, parallelism }: RestrictedExport["kdf"]): Kdf {
@@ -174,24 +232,41 @@ export function unlockRestrictedExport(data: RestrictedExport, masterPassword: s
 }
 
 /**
+ * Counts the encrypted values of an item that are not in its decrypted `view`: the SDK leaves out,
+ * or blanks, a single value that does not open, and says nothing.
+ */
+function lostValues(source: unknown, view: unknown, key = ""): number {
+  if (typeof source === "string") {
+    const encrypted = /^\d\.[^|]+\|([^|]+)/.exec(source);
+    if (encrypted == null || view === source) {
+      return 0;
+    }
+    // One block can be an empty text; an item always has a name.
+    const empty = view === "" && key !== "name" && encrypted[1].length <= 24;
+    return view == null || (view === "" && !empty) ? 1 : 0;
+  }
+  if (source == null || typeof source !== "object") {
+    return 0;
+  }
+  const values = view as Record<string, unknown> | null | undefined;
+  return Object.entries(source)
+    .filter(([name]) => !["key", "attachments", "uriChecksum", "data"].includes(name))
+    .reduce((sum, [name, value]) => sum + lostValues(value, values?.[name], name), 0);
+}
+
+/**
  * Builds the stock unencrypted individual JSON export (as IndividualVaultExportService) from the
  * restricted export, with a throwaway SDK client that holds only this user key and has no token.
- * Nothing is stored or sent. Items that fail to decrypt, and items in the trash (the stock JSON
- * format has no trash), are left out and counted; the encrypted export holds both.
+ * Nothing is stored or sent. Whatever does not decrypt is left out and named in `unopened`; nothing
+ * of it ends the rest. Items in the trash are left out and counted (the stock JSON format has no
+ * trash). The encrypted export holds all of these.
  * `files` are the attachments of the items in the JSON; they decrypt while `client` lives.
- * `unreadable` names those whose own name or key does not decrypt.
  */
 export async function decryptRestrictedExport(
   data: RestrictedExport,
   userKey: Uint8Array,
   client: PasswordManagerClient,
-): Promise<{
-  json: string;
-  failed: number;
-  trashed: number;
-  files: ReadableFile[];
-  unreadable: string[];
-}> {
+): Promise<{ json: string; trashed: number; files: ReadableFile[]; unopened: string[] }> {
   await client.crypto().initialize_user_crypto({
     userId: data.userId as unknown as SdkUserId,
     email: data.email,
@@ -200,76 +275,114 @@ export async function decryptRestrictedExport(
     method: { decryptedKey: { decrypted_user_key: Utils.fromBufferToB64(userKey) } },
   });
 
-  const personal = data.ciphers
-    .map((raw) => new Cipher(new CipherData(new CipherResponse(raw))))
-    .filter((c) => c.organizationId == null);
-  const ciphers = personal.filter((c) => c.deletedDate == null);
-  const result = await client
-    .vault()
-    .ciphers()
-    .decrypt_list_full_with_failures(ciphers.map((c) => c.toSdkCipher()));
-
-  const files: ReadableFile[] = [];
-  const unreadable: string[] = [];
-  const itemNames = new Set<string>();
-  const wanted = new Set(exportAttachments(data).map((ids) => ids.join("/")));
-  const byId = new Map(ciphers.map((c) => [c.id as string, c]));
-
   const doc = { encrypted: false, folders: [] as FolderWithIdExport[], items: [] as unknown[] };
+  const files: ReadableFile[] = [];
+  const unopened: string[] = [];
+
+  let unnamed = 0;
   for (const raw of data.folders) {
     const view = new FolderView();
     view.id = raw.id;
-    view.name =
-      client
+    try {
+      view.name = client
         .vault()
         .folders()
-        .decrypt(raw as unknown as SdkFolder).name ?? "";
+        .decrypt(raw as unknown as SdkFolder).name;
+    } catch {
+      view.name = "";
+    }
+    // The SDK blanks a name that does not open. The folder stays, so that its items stay together.
+    if (!view.name) {
+      view.name = `Unreadable folder ${++unnamed}`;
+      unopened.push(`The name of a folder, which is now "${view.name}"`);
+    }
     const folder = new FolderWithIdExport();
     folder.build(view);
     doc.folders.push(folder);
   }
-  for (const sdkView of result.successes) {
-    const view = CipherView.fromSdkCipherView(sdkView);
-    if (view == null) {
-      continue;
-    }
-    const cipher = new CipherWithIdExport();
-    cipher.build(view);
-    // As the stock export: `null`, not an empty list.
-    cipher.collectionIds = null as unknown as string[];
-    delete cipher.key;
-    doc.items.push(cipher);
 
-    const source = byId.get(view.id);
-    const attachments = view.attachments.filter((a) => wanted.has(`${view.id}/${a.id}`));
-    if (source == null || attachments.length === 0) {
+  const personal = (
+    data.ciphers as { id: string; organizationId?: unknown; deletedDate?: unknown }[]
+  )
+    // The server sends no organisation items; none may ever be exported here.
+    .filter((raw) => raw.organizationId == null);
+  const kept = personal.filter((raw) => raw.deletedDate == null);
+  const sources = new Map<string, SdkCipher>();
+  for (const raw of kept) {
+    try {
+      sources.set(raw.id, new Cipher(new CipherData(new CipherResponse(raw))).toSdkCipher());
+    } catch {
+      // Named below, with those that do not decrypt.
+    }
+  }
+  const { successes } = await client
+    .vault()
+    .ciphers()
+    .decrypt_list_full_with_failures([...sources.values()]);
+
+  const itemNames = new Set<string>();
+  const wanted = new Set(exportAttachments(data).map((f) => `${f.cipherId}/${f.id}`));
+  const exported = new Set<string>();
+  for (const sdkView of successes) {
+    const id = sdkView.id as unknown as string;
+    const source = sources.get(id);
+    let view: CipherView | undefined;
+    const item = new CipherWithIdExport();
+    try {
+      view = CipherView.fromSdkCipherView(sdkView);
+      item.build(view!);
+    } catch {
       continue;
     }
-    const folder = zipName(view.name ?? "", "item", itemNames);
+    if (view == null || source == null) {
+      continue;
+    }
+    // As the stock export: `null`, not an empty list.
+    item.collectionIds = null as unknown as string[];
+    delete item.key;
+    doc.items.push(item);
+    exported.add(id);
+
+    const name = plain(view.name) || `Item ${id}`;
+    const lost = lostValues(source, sdkView);
+    if (lost > 0) {
+      unopened.push(`${name}: ${lost} field(s)`);
+    }
+
+    const attachments = view.attachments.filter((a) => wanted.has(`${id}/${a.id}`));
+    if (attachments.length === 0) {
+      continue;
+    }
+    const folder = zipName(view.name || "Item", itemNames);
     const fileNames = new Set<string>();
     for (const attachment of attachments) {
       if (attachment.hasDecryptionError || !attachment.fileName) {
-        unreadable.push(`${view.name}: (name not readable)`);
+        unopened.push(`${name}: a file whose name does not open`);
         continue;
       }
       files.push({
-        cipherId: view.id,
+        cipherId: id,
         id: attachment.id!,
-        label: `${view.name}: ${attachment.fileName}`,
-        path: `attachments/${folder}/${zipName(attachment.fileName, "file", fileNames)}`,
+        size: Number(attachment.size) || 0,
+        label: `${name}: ${plain(attachment.fileName)}`,
+        path: `attachments/${folder}/${zipName(attachment.fileName, fileNames)}`,
         decrypt: (body) =>
           client
             .vault()
             .attachments()
-            .decrypt_buffer(source.toSdkCipher(), attachment.toSdkAttachmentView(), body),
+            .decrypt_buffer(source, attachment.toSdkAttachmentView(), body),
       });
+    }
+  }
+  for (const { id } of kept) {
+    if (!exported.has(id)) {
+      unopened.push(`The item with the ID ${id}`);
     }
   }
   return {
     json: JSON.stringify(doc, null, "  "),
-    failed: ciphers.length - doc.items.length,
-    trashed: personal.length - ciphers.length,
+    trashed: personal.length - kept.length,
     files,
-    unreadable,
+    unopened,
   };
 }
