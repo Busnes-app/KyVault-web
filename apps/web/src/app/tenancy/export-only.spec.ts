@@ -87,7 +87,7 @@ function apiWithServer(token: string, gate: boolean) {
   if (gate) {
     api.addMiddleware(exportOnlyFetchGate());
   }
-  return { api, network, logout };
+  return { api, network, logout, tokens };
 }
 
 describe("exportOnlyFetchGate", () => {
@@ -132,6 +132,25 @@ describe("exportOnlyFetchGate", () => {
 
     expect(network).toEqual(["GET /api/sync"]);
     expect(logout).toHaveBeenCalledWith("invalidAccessToken");
+  });
+
+  it("uses an export-only token until it expires, and renews an ordinary one early", async () => {
+    for (const [token, sent] of [
+      [exportToken, true],
+      [ordinaryToken, false],
+    ] as const) {
+      const { api, network, tokens } = apiWithServer(token, true);
+      tokens.decodeAccessToken.mockResolvedValue({ export_only: token === exportToken });
+      // Four minutes left: inside the five in which a session is renewed.
+      tokens.tokenNeedsRefresh.mockImplementation(async (_user, minutes = 5) => minutes > 4);
+      const answer = api.send("GET", "/tenancy/export", null, userId, true);
+      await (sent ? answer : expect(answer).rejects.toThrow("Cannot refresh"));
+      expect(network).toHaveLength(sent ? 1 : 0);
+
+      tokens.tokenNeedsRefresh.mockResolvedValue(true);
+      await expect(api.send("GET", "/tenancy/export", null, userId, true)).rejects.toThrow();
+      expect(network).toHaveLength(sent ? 1 : 0);
+    }
   });
 
   it("leaves ordinary sessions untouched", async () => {

@@ -8,6 +8,7 @@ import { BehaviorSubject, of } from "rxjs";
 import { LogoutService } from "@bitwarden/auth/common";
 import { ApiService } from "@bitwarden/common/abstractions/api.service";
 import { AccountService } from "@bitwarden/common/auth/abstractions/account.service";
+import { TokenService } from "@bitwarden/common/auth/abstractions/token.service";
 import { VaultTimeoutSettingsService } from "@bitwarden/common/key-management/vault-timeout";
 import { FileDownloadService } from "@bitwarden/common/platform/abstractions/file-download/file-download.service";
 import { I18nService } from "@bitwarden/common/platform/abstractions/i18n.service";
@@ -17,8 +18,10 @@ import { DialogService } from "@bitwarden/components";
 import { ManagedSettingsService } from "@bitwarden/managed-settings";
 import { ManagedSettingsClient } from "@bitwarden/sdk-internal";
 
+import { unlockRestrictedExport } from "./restricted-export";
 import { RestrictedExportComponent } from "./restricted-export.component";
 import {
+  addFiles,
   email,
   newSdkClient,
   password,
@@ -29,6 +32,7 @@ describe("RestrictedExportComponent", () => {
   const userId = "c7312a46-17c4-4a8c-965b-123456789abc" as UserId;
   const data = restrictedExportFixture();
   const api = mock<ApiService>();
+  const tokens = mock<TokenService>();
   const downloads = mock<FileDownloadService>();
   const dialogs = mock<DialogService>();
   const logout = mock<LogoutService>();
@@ -60,6 +64,7 @@ describe("RestrictedExportComponent", () => {
     jest.resetAllMocks();
     i18n.t.mockImplementation((key) => key);
     timeouts.getVaultTimeoutByUserId$.mockReturnValue(of(1));
+    tokens.tokenSecondsRemaining.mockResolvedValue(900);
     api.send.mockResolvedValue(JSON.parse(JSON.stringify(data)));
     sdkClients.createSdkClient.mockImplementation(() => Promise.resolve(newSdkClient()));
     await TestBed.configureTestingModule({
@@ -68,6 +73,7 @@ describe("RestrictedExportComponent", () => {
         provideRouter([]),
         { provide: ApiService, useValue: api },
         { provide: AccountService, useValue: { activeAccount$: account$ } },
+        { provide: TokenService, useValue: tokens },
         { provide: FileDownloadService, useValue: downloads },
         { provide: DialogService, useValue: dialogs },
         { provide: LogoutService, useValue: logout },
@@ -182,14 +188,116 @@ describe("RestrictedExportComponent", () => {
       expect(component["message"]()).toContain("1 attachment(s) could not be downloaded");
       expect(component["busy"]()).toBe(false);
     });
+  });
 
-    it("says the unencrypted export leaves the attachments out", async () => {
-      await enterPassword(password);
+  describe("with readable attachments", () => {
+    const withFiles = JSON.parse(JSON.stringify(data));
+    const text = (value: string) => new Uint8Array(Buffer.from(value));
+    const id = (n: number) => `file${n}`;
+    let stored: Record<string, Uint8Array>;
+    let onFetch: (id: string) => Promise<void> | void;
+
+    beforeAll(() => {
+      stored = addFiles(
+        withFiles,
+        0,
+        unlockRestrictedExport(withFiles, password),
+        [0, 1, 2, 3, 4, 5].map((n) => ({ id: id(n), name: `f${n}.txt`, body: text(`body ${n}`) })),
+      );
+    });
+
+    beforeEach(() => {
+      onFetch = () => {};
       dialogs.openSimpleDialog.mockResolvedValue(true);
+      api.send.mockImplementation(async (_method, path: string) =>
+        path === "/tenancy/export"
+          ? JSON.parse(JSON.stringify(withFiles))
+          : { url: `https://bucket.test/${path.split("/").pop()}` },
+      );
+      global.fetch = jest.fn(async (url: string) => {
+        const name = new URL(url).pathname.slice(1);
+        await onFetch(name);
+        const body = stored[name];
+        return { status: 200, arrayBuffer: () => Promise.resolve(Uint8Array.from(body).buffer) };
+      }) as any;
+    });
+
+    const savedZip = () =>
+      JSZip.loadAsync(downloads.download.mock.calls[0][0].blobData as Blob);
+
+    it("puts the stock JSON and every decrypted file in one zip", async () => {
+      await enterPassword(password);
       await component["downloadDecrypted"]();
 
-      expect(component["message"]()).toContain("2 attachment(s) are not in the file");
-      expect(fetched).toEqual([]);
+      expect(downloads.download.mock.calls[0][0].fileName).toMatch(/\.zip$/);
+      const zip = await savedZip();
+      expect(JSON.parse(await zip.file("data.json")!.async("string")).encrypted).toBe(false);
+      for (const n of [0, 1, 2, 3, 4, 5]) {
+        expect(await zip.file(`attachments/Bank/f${n}.txt`)!.async("string")).toBe(`body ${n}`);
+      }
+      expect(component["message"]()).toContain("with 6 attachment(s)");
+      expect(component["missing"]()).toEqual([]);
+    });
+
+    it("names a file that is damaged, and still saves the rest", async () => {
+      const whole = stored[id(1)];
+      stored[id(1)] = whole.map((b, i) => (i === whole.length - 1 ? b ^ 1 : b));
+      try {
+        await enterPassword(password);
+        await component["downloadDecrypted"]();
+      } finally {
+        stored[id(1)] = whole;
+      }
+      fixture.detectChanges();
+
+      expect((await savedZip()).file(/f1/)).toEqual([]);
+      expect(component["missing"]()).toEqual(["Bank: f1.txt"]);
+      expect(page().textContent).toContain("Bank: f1.txt");
+      expect(component["message"]()).toContain("1 attachment(s) are not in the file");
+    });
+
+    it("finishes the downloads that have begun when the session ends, and asks for no more", async () => {
+      onFetch = () => {
+        tokens.tokenSecondsRemaining.mockResolvedValue(3);
+      };
+      await enterPassword(password);
+      await component["downloadDecrypted"]();
+
+      expect(api.send).toHaveBeenCalledTimes(1 + 4);
+      expect((await savedZip()).file(/attachments\/Bank\/f/)).toHaveLength(4);
+      expect(component["missing"]()).toEqual(["Bank: f4.txt", "Bank: f5.txt"]);
+      expect(component["message"]()).toContain("Your sign-in ended before everything");
+      expect(logout.logout).not.toHaveBeenCalled();
+    });
+
+    it("locks only after a running download, which it still delivers", async () => {
+      jest.useFakeTimers({ doNotFake: ["nextTick", "setImmediate", "queueMicrotask"] });
+      try {
+        await enterPassword(password);
+        const key = component["opened"]()!.userKey;
+        onFetch = () => {
+          jest.advanceTimersByTime(60_000);
+          expect(component["opened"]()).not.toBeNull();
+        };
+        await component["downloadEncrypted"]();
+
+        expect(downloads.download).toHaveBeenCalledTimes(1);
+        expect(component["opened"]()).toBeNull();
+        expect(key.every((byte) => byte === 0)).toBe(true);
+        expect(component["message"]()).toContain("Encrypted export downloaded");
+        expect(component["error"]()).toContain("locked again");
+      } finally {
+        jest.useRealTimers();
+      }
+    });
+
+    it("saves nothing once signed out during a download", async () => {
+      onFetch = () => component["signOut"]();
+      await enterPassword(password);
+      await component["downloadDecrypted"]();
+
+      expect(downloads.download).not.toHaveBeenCalled();
+      expect(component["opened"]()).toBeNull();
     });
   });
 

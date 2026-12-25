@@ -90,6 +90,34 @@ export function restrictedExportFixture(): RestrictedExport {
   };
 }
 
+/** Item `index` of `data` gets these files, encrypted as the clients do; returns their bodies. */
+export function addFiles(
+  data: RestrictedExport,
+  index: number,
+  userKey: Uint8Array,
+  files: { id: string; name: string; body: Uint8Array; legacy?: boolean }[],
+): Record<string, Uint8Array> {
+  const cipher = data.ciphers[index] as Record<string, unknown>;
+  const itemKey = cipher.key
+    ? PureCrypto.unwrap_symmetric_key(cipher.key as string, userKey)
+    : userKey;
+  const bodies: Record<string, Uint8Array> = {};
+  cipher.attachments = files.map(({ id, name, body, legacy }) => {
+    const fileKey = PureCrypto.make_user_key_aes256_cbc_hmac();
+    bodies[id] = PureCrypto.symmetric_encrypt_filedata(body, legacy ? itemKey : fileKey);
+    return {
+      object: "attachment",
+      id,
+      url: null,
+      size: String(bodies[id].length),
+      sizeName: "1 KB",
+      fileName: PureCrypto.symmetric_encrypt_string(name, itemKey),
+      key: legacy ? null : PureCrypto.wrap_symmetric_key(fileKey, itemKey),
+    };
+  });
+  return bodies;
+}
+
 export const newSdkClient = () =>
   new PasswordManagerClient(
     { get_access_token: () => Promise.resolve(undefined) },

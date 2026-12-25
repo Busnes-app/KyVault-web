@@ -89,6 +89,9 @@ export type DecodedAccessToken = {
   /** Subject - the unique identifier for the user */
   sub?: string;
 
+  /** KyVault hosted: this session may only download its export, and has no refresh token */
+  export_only?: boolean;
+
   /** Authentication Time - a timestamp of when the user authentication occurred */
   auth_time?: number;
 

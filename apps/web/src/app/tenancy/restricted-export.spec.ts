@@ -2,8 +2,10 @@ import {
   decryptRestrictedExport,
   parseRestrictedExport,
   unlockRestrictedExport,
+  zipName,
 } from "./restricted-export";
 import {
+  addFiles,
   folderId,
   newSdkClient,
   password,
@@ -49,6 +51,73 @@ describe("restricted export crypto", () => {
     ]);
     expect(doc.items.every((i: any) => i.organizationId == null && !("key" in i))).toBe(true);
     expect(result.json).not.toMatch(/Org item|Broken|Trashed|dave/);
+  });
+});
+
+describe("files of the readable export", () => {
+  it("decrypts the files of exported items only, under stock names", async () => {
+    const data = restrictedExportFixture();
+    const userKey = unlockRestrictedExport(data, password);
+    const body = (text: string) => new Uint8Array(Buffer.from(text));
+    const stored = {
+      ...addFiles(data, 0, userKey, [
+        { id: "a1", name: "scan.pdf", body: body("one") },
+        { id: "a2", name: "Scan.pdf", body: body("two") },
+        { id: "a3", name: "../../etc/x", body: body("three"), legacy: true },
+      ]),
+      ...addFiles(data, 1, userKey, [{ id: "b1", name: "key.txt", body: body("four") }]),
+      ...addFiles(data, 4, userKey, [{ id: "t1", name: "trash.txt", body: body("no") }]),
+    };
+    // An organisation item, and an item that does not decrypt.
+    (data.ciphers[2] as any).attachments = [{ id: "o1", fileName: "2.x" }];
+    // A name under another key.
+    (data.ciphers[1] as any).attachments.push({
+      ...(data.ciphers[0] as any).attachments[0],
+      id: "b2",
+    });
+
+    const client = newSdkClient();
+    try {
+      const { files, unreadable } = await decryptRestrictedExport(data, userKey, client);
+      expect(files.map((f) => [f.id, f.path, f.label])).toEqual([
+        ["a1", "attachments/Bank/scan.pdf", "Bank: scan.pdf"],
+        ["a2", "attachments/Bank/Scan_1.pdf", "Bank: Scan.pdf"],
+        ["a3", "attachments/Bank/.._.._etc_x", "Bank: ../../etc/x"],
+        ["b1", "attachments/Mail/key.txt", "Mail: key.txt"],
+      ]);
+      expect(unreadable).toHaveLength(1);
+      expect(unreadable[0]).toContain("Mail");
+      expect(files.map((f) => Buffer.from(f.decrypt(stored[f.id])).toString())).toEqual([
+        "one",
+        "two",
+        "three",
+        "four",
+      ]);
+      const broken = Uint8Array.from(stored.a1);
+      broken[broken.length - 1] ^= 1;
+      expect(() => files[0].decrypt(broken)).toThrow();
+    } finally {
+      client.free();
+    }
+  });
+
+  it("makes every name one safe, unique path segment", () => {
+    const taken = new Set<string>();
+    expect(
+      ["..", "", "a/b\\c.txt", "A_b_c.txt", "CON", "nul.txt", "x. ", "\u0000\n.env", "x".repeat(300)].map(
+        (n) => zipName(n, "file", taken),
+      ),
+    ).toEqual([
+      "file",
+      "file_1",
+      "a_b_c.txt",
+      "A_b_c_1.txt",
+      "_CON",
+      "_nul.txt",
+      "x",
+      "_.env",
+      "x".repeat(100),
+    ]);
   });
 });
 

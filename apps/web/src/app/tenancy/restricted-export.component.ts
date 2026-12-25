@@ -17,6 +17,7 @@ import { firstValueFrom } from "rxjs";
 import { LogoutService } from "@bitwarden/auth/common";
 import { ApiService } from "@bitwarden/common/abstractions/api.service";
 import { AccountService } from "@bitwarden/common/auth/abstractions/account.service";
+import { TokenService } from "@bitwarden/common/auth/abstractions/token.service";
 import { VaultTimeoutSettingsService } from "@bitwarden/common/key-management/vault-timeout";
 import { FileDownloadService } from "@bitwarden/common/platform/abstractions/file-download/file-download.service";
 import { SdkClientFactory } from "@bitwarden/common/platform/abstractions/sdk/sdk-client-factory";
@@ -42,8 +43,16 @@ import {
   encryptedExportZip,
   exportAttachments,
   parseRestrictedExport,
+  readableExportZip,
   unlockRestrictedExport,
 } from "./restricted-export";
+
+/** Attachments downloaded side by side, so that more of them fit in the short session. */
+const PARALLEL_DOWNLOADS = 4;
+/** No new attachment link is asked for this close to the session's end (seconds). */
+const SESSION_MARGIN = 20;
+/** How long a running download may hold back the lock at most. */
+const MAX_LOCK_DELAY = 60 * 60_000;
 
 /** The whole web vault for an export-only session (org scheduled for deletion). */
 @Component({
@@ -55,6 +64,7 @@ import {
 export class RestrictedExportComponent implements OnInit, OnDestroy {
   private readonly api = inject(ApiService);
   private readonly accounts = inject(AccountService);
+  private readonly tokens = inject(TokenService);
   private readonly downloads = inject(FileDownloadService);
   private readonly dialogs = inject(DialogService);
   private readonly logout = inject(LogoutService);
@@ -68,7 +78,11 @@ export class RestrictedExportComponent implements OnInit, OnDestroy {
     return this.injector.get(VaultKeyringService);
   }
   protected readonly krotri = KY_BRAND.id === "krotri";
-  private readonly expiry = { timer: undefined as ReturnType<typeof setTimeout> | undefined };
+  private readonly expiry = {
+    timer: undefined as ReturnType<typeof setTimeout> | undefined,
+    /** The timeout ran out during a download: lock as soon as that ends. */
+    due: false,
+  };
 
   protected readonly account = toSignal(this.accounts.activeAccount$);
   protected readonly form = new FormGroup({
@@ -81,6 +95,8 @@ export class RestrictedExportComponent implements OnInit, OnDestroy {
   protected readonly busy = signal(false);
   protected readonly error = signal("");
   protected readonly message = signal("");
+  /** Attachments, by name, that the last download could not include. */
+  protected readonly missing = signal<string[]>([]);
 
   ngOnDestroy(): void {
     this.clear();
@@ -164,17 +180,36 @@ export class RestrictedExportComponent implements OnInit, OnDestroy {
     this.opened.set({ data, userKey });
     // The vault timeout does not see this screen (the account stays locked): apply it here.
     // Outside the zone, so a long timer does not hold the app unstable.
+    this.startTimer(() => {
+      if (this.busy()) {
+        // A download that has begun is not cut off; it locks when it ends.
+        this.expiry.due = true;
+        this.startTimer(() => this.lock(), MAX_LOCK_DELAY);
+      } else {
+        this.message.set("");
+        this.missing.set([]);
+        this.lock();
+      }
+    }, lockAfter);
+  }
+
+  private startTimer(run: () => void, ms: number): void {
+    clearTimeout(this.expiry.timer);
     this.expiry.timer = this.zone.runOutsideAngular(() =>
-      setTimeout(
-        () =>
-          this.zone.run(() => {
-            this.clear();
-            this.message.set("");
-            this.error.set("Your export locked again. Unlock it again to continue.");
-          }),
-        lockAfter,
-      ),
+      setTimeout(() => this.zone.run(run), ms),
     );
+  }
+
+  private lock(): void {
+    this.clear();
+    this.error.set("Your export locked again. Unlock it again to continue.");
+  }
+
+  private downloadEnded(): void {
+    this.busy.set(false);
+    if (this.expiry.due) {
+      this.lock();
+    }
   }
 
   protected async downloadEncrypted(): Promise<void> {
@@ -183,6 +218,7 @@ export class RestrictedExportComponent implements OnInit, OnDestroy {
     if (this.busy() || !opened || !account) {
       return;
     }
+    this.missing.set([]);
     const attachments = exportAttachments(opened.data);
     if (attachments.length === 0) {
       // The server's response, unchanged: only your master password can open it.
@@ -195,13 +231,12 @@ export class RestrictedExportComponent implements OnInit, OnDestroy {
     this.message.set("");
     try {
       const bodies = new Map<string, Uint8Array>();
-      for (const [cipherId, id] of attachments) {
-        try {
-          bodies.set(`${cipherId}/${id}`, await this.attachmentBody(account.id, cipherId, id));
-        } catch {
-          // Counted below; the rest of the export still downloads.
-        }
-      }
+      const ended = await this.eachAttachment(
+        account.id,
+        opened,
+        attachments.map(([cipherId, id]) => ({ cipherId, id })),
+        ({ cipherId, id }, body) => bodies.set(`${cipherId}/${id}`, body),
+      );
       if (this.opened() !== opened) {
         return; // Locked or signed out meanwhile.
       }
@@ -214,11 +249,45 @@ export class RestrictedExportComponent implements OnInit, OnDestroy {
       this.message.set(
         failed === 0
           ? "Encrypted export downloaded, with its attachments."
-          : `Encrypted export downloaded. ${failed} attachment(s) could not be downloaded: download it again before the organisation is deleted.`,
+          : `Encrypted export downloaded. ${failed} attachment(s) could not be downloaded: ${ended ? "your sign-in ended first. Sign in again and download it" : "download it"} again before the organisation is deleted.`,
       );
     } finally {
-      this.busy.set(false);
+      this.downloadEnded();
     }
+  }
+
+  /**
+   * Downloads each attachment and hands its body to `use`; one that fails is skipped. A download
+   * that has begun finishes, but no new link is asked for once the session is about to end: the
+   * client would sign out, and lose what it already has. Returns whether that happened.
+   */
+  private async eachAttachment<T extends { cipherId: string; id: string }>(
+    userId: UserId,
+    opened: object,
+    files: T[],
+    use: (file: T, body: Uint8Array) => void,
+  ): Promise<boolean> {
+    const queue = [...files];
+    let ended = false;
+    const worker = async () => {
+      while (queue.length > 0 && !ended && this.opened() === opened) {
+        if ((await this.tokens.tokenSecondsRemaining(userId)) < SESSION_MARGIN) {
+          ended = true;
+          return;
+        }
+        const file = queue.shift();
+        if (file == null) {
+          return;
+        }
+        try {
+          use(file, await this.attachmentBody(userId, file.cipherId, file.id));
+        } catch {
+          // The caller sees it is missing; the rest of the export still downloads.
+        }
+      }
+    };
+    await Promise.all(Array.from({ length: PARALLEL_DOWNLOADS }, worker));
+    return ended;
   }
 
   /** A fresh one-minute link from the server, then the stored (encrypted) body from the bucket. */
@@ -243,7 +312,8 @@ export class RestrictedExportComponent implements OnInit, OnDestroy {
 
   protected async downloadDecrypted(): Promise<void> {
     const opened = this.opened();
-    if (this.busy() || !opened) {
+    const account = this.account();
+    if (this.busy() || !opened || !account) {
       return;
     }
     const confirmed = await this.dialogs.openSimpleDialog({
@@ -252,12 +322,13 @@ export class RestrictedExportComponent implements OnInit, OnDestroy {
       acceptButtonText: { key: "continue" },
       type: "warning",
     });
-    if (!confirmed) {
-      return;
+    if (!confirmed || this.opened() !== opened) {
+      return; // Declined, or locked meanwhile.
     }
     this.busy.set(true);
     this.error.set("");
     this.message.set("");
+    this.missing.set([]);
     let client: PasswordManagerClient | undefined;
     try {
       client = await this.sdkClients.createSdkClient(
@@ -265,31 +336,55 @@ export class RestrictedExportComponent implements OnInit, OnDestroy {
         null,
         await firstValueFrom(this.managedSettings.client$),
       );
-      const { json, failed, trashed } = await decryptRestrictedExport(
+      const { json, failed, trashed, files, unreadable } = await decryptRestrictedExport(
         opened.data,
         opened.userKey,
         client,
       );
+      const bodies = new Map<string, Uint8Array>();
+      const ended = await this.eachAttachment(account.id, opened, files, (file, body) =>
+        bodies.set(file.path, file.decrypt(body)),
+      );
       if (this.opened() !== opened) {
         return; // Locked or signed out meanwhile.
       }
-      this.save(json, ExportHelper.getFileName("", "json"));
-      const attachments = exportAttachments(opened.data).length;
+      if (files.length + unreadable.length === 0) {
+        this.save(json, ExportHelper.getFileName("", "json"));
+      } else {
+        this.downloads.download({
+          fileName: ExportHelper.getFileName("", "zip"),
+          blobData: await readableExportZip(json, bodies),
+          downloadMethod: "save",
+        });
+      }
+      const missing = [
+        ...unreadable,
+        ...files.filter((f) => !bodies.has(f.path)).map((f) => f.label),
+      ];
+      this.missing.set(missing);
       const left = [
         failed > 0 ? `${failed} item(s) could not be decrypted` : "",
         trashed > 0 ? `${trashed} item(s) in the trash` : "",
-        attachments > 0 ? `${attachments} attachment(s)` : "",
+        missing.length > 0 ? `${missing.length} attachment(s)` : "",
       ].filter(Boolean);
       this.message.set(
-        left.length === 0
-          ? "Unencrypted export downloaded."
-          : `Unencrypted export downloaded. ${left.join(" and ")} are not in the file; the encrypted export still holds them.`,
+        [
+          bodies.size === 0
+            ? "Unencrypted export downloaded."
+            : `Unencrypted export downloaded, with ${bodies.size} attachment(s).`,
+          left.length === 0
+            ? ""
+            : `${left.join(" and ")} are not in the file; the encrypted export still holds them.`,
+          ended ? "Your sign-in ended before everything was downloaded: sign in again." : "",
+        ]
+          .filter(Boolean)
+          .join(" "),
       );
     } catch {
       this.error.set("Your export could not be decrypted. Download the encrypted export instead.");
     } finally {
       client?.free();
-      this.busy.set(false);
+      this.downloadEnded();
     }
   }
 
@@ -314,6 +409,7 @@ export class RestrictedExportComponent implements OnInit, OnDestroy {
 
   private clear(): void {
     clearTimeout(this.expiry.timer);
+    this.expiry.due = false;
     this.opened()?.userKey.fill(0);
     this.opened.set(null);
     this.password.reset();

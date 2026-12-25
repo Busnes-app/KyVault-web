@@ -1276,10 +1276,22 @@ export class ApiService implements ApiServiceAbstraction {
 
   async getActiveBearerToken(userId: UserId): Promise<string> {
     let accessToken = await this.tokenService.getAccessToken(userId);
-    if (await this.tokenService.tokenNeedsRefresh(userId)) {
+    if (
+      (await this.tokenService.tokenNeedsRefresh(userId)) &&
+      !(await this.isUnexpiredExportOnly(userId, accessToken))
+    ) {
       accessToken = await this.refreshToken(userId);
     }
     return accessToken;
+  }
+
+  /** A hosted export-only session has no refresh token: its token serves until it expires. */
+  private async isUnexpiredExportOnly(userId: UserId, accessToken: string): Promise<boolean> {
+    return (
+      accessToken != null &&
+      (await this.tokenService.decodeAccessToken(accessToken))?.export_only === true &&
+      !(await this.tokenService.tokenNeedsRefresh(userId, 0))
+    );
   }
 
   addMiddleware(middleware: FetchMiddleware): void {
