@@ -16,6 +16,8 @@ import { UserId } from "@bitwarden/common/types/guid";
 
 /** The one route an export-only session may call (KyVault-backend `src/api/core/tenancy.rs`). */
 export const EXPORT_PATH = "/tenancy/export";
+/** Whether the session still serves, for a page that stands open (KyVault-backend, same file). */
+export const EXPORT_SESSION_PATH = "/tenancy/export/session";
 /** And its attachment links for the caller's own items (KyVault-backend M5). */
 export const EXPORT_ATTACHMENT_PATH =
   /\/tenancy\/export\/attachments\/[A-Za-z0-9-]+\/[A-Za-z0-9-]+$/;
@@ -32,6 +34,23 @@ export function isExportOnlyToken(token: string | null | undefined): boolean {
   } catch {
     return false;
   }
+}
+
+/** The organisation works normally again: this session has expired, and a new sign-in opens the vault. */
+export class OrganizationActiveError extends ErrorResponse {}
+
+/** sessionStorage: the export-only token after which this tab signed in again by itself. */
+const RESUMED_KEY = "ky-export-only-resumed";
+
+/** Once per token, so that a sign-in that brings nothing new is never repeated without end. */
+export function mayResume(token: string | null | undefined): boolean {
+  const claims = token ? decodeJwtTokenToJson(token) : null;
+  const id = `${claims?.nbf}-${claims?.exp}`;
+  if (claims == null || sessionStorage.getItem(RESUMED_KEY) === id) {
+    return false;
+  }
+  sessionStorage.setItem(RESUMED_KEY, id);
+  return true;
 }
 
 /** sessionStorage, as the token itself: when this tab first saw the export-only token. */
@@ -76,7 +95,9 @@ export function exportOnlyFetchGate(): FetchMiddleware {
     const path = new URL(request.url).pathname;
     const exportRoute =
       (request.method === "GET" &&
-        (path.endsWith(EXPORT_PATH) || EXPORT_ATTACHMENT_PATH.test(path))) ||
+        (path.endsWith(EXPORT_PATH) ||
+          path.endsWith(EXPORT_SESSION_PATH) ||
+          EXPORT_ATTACHMENT_PATH.test(path))) ||
       // The keyring handoff that opens a keyring-only export (KyVault-backend BindingHeaders).
       (request.method === "POST" && path.endsWith(KEYRING_BINDING_PATH));
     if (!isExportOnlyToken(token)) {
@@ -86,7 +107,11 @@ export function exportOnlyFetchGate(): FetchMiddleware {
       return next(request).then((response) => {
         // The export page says itself that access has ended; a logout would take it away mid-way.
         if ([401, 403].includes(response.status)) {
-          throw new ErrorResponse({ message: "Access has ended." }, response.status);
+          const active = response.headers.get("X-Ky-Session-Ended") === "organization-active";
+          throw new (active ? OrganizationActiveError : ErrorResponse)(
+            { message: "Access has ended." },
+            response.status,
+          );
         }
         return response;
       });
