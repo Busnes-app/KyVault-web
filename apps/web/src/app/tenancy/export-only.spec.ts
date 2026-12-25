@@ -22,6 +22,7 @@ import {
   exportOnlyFetchGate,
   exportOnlyRedirectGuard,
   exportOnlySessionGuard,
+  exportSecondsLeft,
   isExportOnlyToken,
 } from "./export-only";
 import { RestrictedExportComponent } from "./restricted-export.component";
@@ -39,6 +40,27 @@ describe("isExportOnlyToken", () => {
     expect(isExportOnlyToken(jwt({ export_only: "true" }))).toBe(false);
     expect(isExportOnlyToken("not-a-jwt")).toBe(false);
     expect(isExportOnlyToken(null)).toBe(false);
+  });
+});
+
+describe("exportSecondsLeft", () => {
+  afterEach(() => jest.restoreAllMocks());
+
+  it("counts the token's own lifetime from when this tab first saw it, by no clock", () => {
+    let now = 1000;
+    jest.spyOn(performance, "now").mockImplementation(() => now);
+    // The server's clock is years away from this one.
+    const token = jwt({ export_only: true, nbf: 5_000, exp: 5_900 });
+    jest.spyOn(Date, "now").mockImplementation(() => {
+      throw new Error("the computer's clock was asked");
+    });
+    expect(exportSecondsLeft(token)).toBe(900);
+    now += 600_000;
+    expect(exportSecondsLeft(token)).toBeCloseTo(300, 3);
+    now += 400_000;
+    expect(exportSecondsLeft(token)).toBeLessThan(0);
+    expect(exportSecondsLeft(jwt({ export_only: true, nbf: 5_000, exp: 5_901 }))).toBe(901);
+    expect(exportSecondsLeft(null)).toBe(0);
   });
 });
 
@@ -87,7 +109,7 @@ function apiWithServer(token: string, gate: boolean) {
   if (gate) {
     api.addMiddleware(exportOnlyFetchGate());
   }
-  return { api, network, logout };
+  return { api, network, logout, tokens };
 }
 
 describe("exportOnlyFetchGate", () => {
@@ -132,6 +154,42 @@ describe("exportOnlyFetchGate", () => {
 
     expect(network).toEqual(["GET /api/sync"]);
     expect(logout).toHaveBeenCalledWith("invalidAccessToken");
+  });
+
+  it("turns a refused export route into an error of its own, without a logout", async () => {
+    for (const status of [401, 403]) {
+      const { api, logout } = apiWithServer(exportToken, true);
+      jest.spyOn(api, "nativeFetch").mockResolvedValue({
+        status,
+        headers: new Headers(),
+      } as Response);
+      await expect(
+        api.send("GET", "/tenancy/export/attachments/c1/a1", null, userId, true),
+      ).rejects.toMatchObject({ statusCode: status });
+      expect(logout).not.toHaveBeenCalled();
+    }
+  });
+
+  it("reports a refused key hand-over without a logout", async () => {
+    const { api, logout } = apiWithServer(exportToken, true);
+    await expect(
+      api.send("POST", "/tenancy/keyring/binding", null, userId, true),
+    ).rejects.toMatchObject({ statusCode: 403 });
+    expect(logout).not.toHaveBeenCalled();
+  });
+
+  it("never renews an export-only token, whatever the clock says, and an ordinary one early", async () => {
+    for (const [token, sent] of [
+      [exportToken, true],
+      [ordinaryToken, false],
+    ] as const) {
+      const { api, network, tokens } = apiWithServer(token, true);
+      tokens.decodeAccessToken.mockResolvedValue({ export_only: token === exportToken });
+      tokens.tokenNeedsRefresh.mockResolvedValue(true);
+      const answer = api.send("GET", "/tenancy/export", null, userId, true);
+      await (sent ? answer : expect(answer).rejects.toThrow("Cannot refresh"));
+      expect(network).toHaveLength(sent ? 1 : 0);
+    }
   });
 
   it("leaves ordinary sessions untouched", async () => {

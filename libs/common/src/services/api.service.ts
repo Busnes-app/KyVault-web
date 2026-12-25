@@ -1276,10 +1276,24 @@ export class ApiService implements ApiServiceAbstraction {
 
   async getActiveBearerToken(userId: UserId): Promise<string> {
     let accessToken = await this.tokenService.getAccessToken(userId);
-    if (await this.tokenService.tokenNeedsRefresh(userId)) {
+    if (
+      (await this.tokenService.tokenNeedsRefresh(userId)) &&
+      !(await this.isExportOnly(accessToken))
+    ) {
       accessToken = await this.refreshToken(userId);
     }
     return accessToken;
+  }
+
+  /**
+   * A hosted export-only session has no refresh token. Its token is never renewed, whatever this
+   * computer's clock says: the server decides when it has ended.
+   */
+  private async isExportOnly(accessToken: string): Promise<boolean> {
+    return (
+      accessToken != null &&
+      (await this.tokenService.decodeAccessToken(accessToken))?.export_only === true
+    );
   }
 
   addMiddleware(middleware: FetchMiddleware): void {

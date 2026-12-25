@@ -5,6 +5,9 @@ import { FileDownloadRequest } from "@bitwarden/common/platform/abstractions/fil
 import { FileDownloadService } from "@bitwarden/common/platform/abstractions/file-download/file-download.service";
 import { PlatformUtilsService } from "@bitwarden/common/platform/abstractions/platform-utils.service";
 
+/** How long the browser has to start reading the file before its address is released. */
+const ADDRESS_LIFETIME = 60_000;
+
 @Injectable()
 export class WebFileDownloadService implements FileDownloadService {
   constructor(private platformUtilsService: PlatformUtilsService) {}
@@ -16,10 +19,12 @@ export class WebFileDownloadService implements FileDownloadService {
       a.rel = "noreferrer";
       a.target = "_blank";
     }
-    a.href = URL.createObjectURL(builder.blob);
+    const address = URL.createObjectURL(builder.blob);
+    a.href = address;
     a.download = request.fileName;
     window.document.body.appendChild(a);
     a.click();
     window.document.body.removeChild(a);
+    setTimeout(() => URL.revokeObjectURL(address), ADDRESS_LIFETIME);
   }
 }
