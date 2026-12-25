@@ -349,6 +349,50 @@ describe("RestrictedExportComponent", () => {
       }
     });
 
+    it("keeps no decrypted names on the page when it locks after a download", async () => {
+      const whole = stored[id(1)];
+      stored[id(1)] = whole.map((b, i) => (i === whole.length - 1 ? b ^ 1 : b));
+      jest.useFakeTimers({ doNotFake: ["nextTick", "setImmediate", "queueMicrotask"] });
+      try {
+        await enterPassword(password);
+        onFetch = () => {
+          jest.advanceTimersByTime(60_000);
+        };
+        await component["downloadDecrypted"]();
+      } finally {
+        stored[id(1)] = whole;
+        jest.useRealTimers();
+      }
+      fixture.detectChanges();
+
+      expect(downloads.download).toHaveBeenCalledTimes(1);
+      expect(component["opened"]()).toBeNull();
+      expect(component["message"]()).toContain("1 attachment(s) are not in the file");
+      expect(page().textContent).not.toContain("f1.txt");
+    });
+
+    it.each(["downloadDecrypted", "downloadEncrypted"] as const)(
+      "saves nothing once signed out while %s builds the zip",
+      async (run) => {
+        await enterPassword(password);
+        const generate = jest
+          .spyOn(JSZip.prototype, "generateAsync")
+          .mockImplementation(async () => {
+            await component["signOut"]();
+            return new Blob([]);
+          });
+        try {
+          await component[run]();
+          expect(generate).toHaveBeenCalledTimes(1);
+        } finally {
+          generate.mockRestore();
+        }
+
+        expect(downloads.download).not.toHaveBeenCalled();
+        expect(component["message"]()).toBe("");
+      },
+    );
+
     it("saves nothing once signed out during a download", async () => {
       onFetch = () => component["signOut"]();
       await enterPassword(password);

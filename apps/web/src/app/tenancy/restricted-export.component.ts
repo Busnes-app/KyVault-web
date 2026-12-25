@@ -198,7 +198,6 @@ export class RestrictedExportComponent implements OnInit, OnDestroy {
         this.startTimer(() => this.lock(), MAX_LOCK_DELAY);
       } else {
         this.message.set("");
-        this.missing.set([]);
         this.lock();
       }
     }, lockAfter);
@@ -218,7 +217,6 @@ export class RestrictedExportComponent implements OnInit, OnDestroy {
   private accessEnded(): void {
     this.clear();
     this.message.set("");
-    this.missing.set([]);
     this.error.set(
       "Your access has ended, so nothing was saved. Sign in again. If that is refused, your organisation is no longer open for exports.",
     );
@@ -256,14 +254,15 @@ export class RestrictedExportComponent implements OnInit, OnDestroy {
         attachments.map(([cipherId, id]) => ({ cipherId, id })),
         ({ cipherId, id }, body) => bodies.set(`${cipherId}/${id}`, body),
       );
-      if (this.opened() !== opened) {
-        return; // Locked or signed out meanwhile.
-      }
       const missing = attachments.map((ids) => ids.join("/")).filter((path) => !bodies.has(path));
       const failed = missing.length;
+      const zip = await encryptedExportZip(opened.data, bodies, missing);
+      if (this.opened() !== opened) {
+        return; // Locked or signed out meanwhile. Nothing may wait between here and the download.
+      }
       this.downloads.download({
         fileName: `kyvault_restricted_export_${this.today()}${failed > 0 ? "_incomplete" : ""}.zip`,
-        blobData: await encryptedExportZip(opened.data, bodies, missing),
+        blobData: zip,
         downloadMethod: "save",
       });
       this.message.set(
@@ -383,19 +382,23 @@ export class RestrictedExportComponent implements OnInit, OnDestroy {
       const ended = await this.eachAttachment(account.id, opened, files, (file, body) =>
         bodies.set(file.path, file.decrypt(body)),
       );
-      if (this.opened() !== opened) {
-        return; // Locked or signed out meanwhile.
-      }
       const missing = [
         ...unreadable,
         ...files.filter((f) => !bodies.has(f.path)).map((f) => f.label),
       ];
-      if (files.length + unreadable.length === 0) {
+      const zip =
+        files.length + unreadable.length === 0
+          ? null
+          : await readableExportZip(json, bodies, missing);
+      if (this.opened() !== opened) {
+        return; // Locked or signed out meanwhile. Nothing may wait between here and the download.
+      }
+      if (zip == null) {
         this.save(json, ExportHelper.getFileName("", "json"));
       } else {
         this.downloads.download({
           fileName: ExportHelper.getFileName(missing.length > 0 ? "incomplete" : "", "zip"),
-          blobData: await readableExportZip(json, bodies, missing),
+          blobData: zip,
           downloadMethod: "save",
         });
       }
@@ -454,6 +457,7 @@ export class RestrictedExportComponent implements OnInit, OnDestroy {
     this.expiry.due = false;
     this.opened()?.userKey.fill(0);
     this.opened.set(null);
+    this.missing.set([]); // Decrypted names.
     this.password.reset();
   }
 
