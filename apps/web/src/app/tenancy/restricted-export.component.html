@@ -1,10 +1,24 @@
 <section aria-labelledby="restricted-export-title" class="tw-text-left">
   <h2 bitTypography="h3" id="restricted-export-title">
-    Your organisation is scheduled for deletion
+    {{
+      paused()
+        ? "Your organisation is paused"
+        : closing()
+          ? "Your organisation is scheduled for deletion"
+          : "Export your vault"
+    }}
   </h2>
   <p bitTypography="body1">
-    You can still download your vault before it is deleted. This export holds only your own personal
-    items and folders. Organisation items are not included.
+    @if (paused()) {
+      A payment for your organisation is open. Until it is settled, you can download your vault but
+      not change it.
+    } @else if (closing()) {
+      Download your vault now. When your organisation is deleted, your vault is deleted with it.
+    } @else {
+      Your organisation is paused or scheduled for deletion. You can still download your vault, but
+      not change it.
+    }
+    The export holds your own items and folders.
   </p>
   <p bitTypography="body1">
     This sign-in lasts 15 minutes. A download that has begun still finishes. If files are missing

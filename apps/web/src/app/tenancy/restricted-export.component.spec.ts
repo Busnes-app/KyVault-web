@@ -91,12 +91,25 @@ describe("RestrictedExportComponent", () => {
     fixture.detectChanges();
   });
 
-  it("says the organisation is being deleted and only personal items are exported", () => {
-    const text = page().textContent!;
-    expect(text).toContain("scheduled for deletion");
-    expect(text).toContain("only your own personal items");
-    expect(text).toContain("Organisation items are not included");
-    expect(text).toContain(email);
+  it("says why only an export is possible, and how long the sign-in lasts", async () => {
+    const heading = () => page().querySelector("h2")!.textContent!.trim();
+    expect(heading()).toBe("Export your vault");
+    expect(page().textContent).toContain("paused or scheduled for deletion");
+    expect(page().textContent).toContain("15 minutes");
+    expect(page().textContent).toContain(email);
+
+    for (const [organizationStatus, title, body] of [
+      ["suspended", "Your organisation is paused", "A payment for your organisation is open"],
+      ["deletion_scheduled", "Your organisation is scheduled for deletion", "deleted with it"],
+      [undefined, "Export your vault", "paused or scheduled for deletion"],
+    ]) {
+      api.send.mockResolvedValue({ ...JSON.parse(JSON.stringify(data)), organizationStatus });
+      await enterPassword(password);
+      expect(heading()).toBe(title);
+      expect(page().textContent).toContain(body);
+      component["clear"]();
+      fixture.detectChanges();
+    }
   });
 
   it("calls only the export route, and refuses a wrong master password", async () => {

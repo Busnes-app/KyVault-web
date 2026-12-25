@@ -54,7 +54,7 @@ const SESSION_MARGIN = 20;
 /** How long a running download may hold back the lock at most. */
 const MAX_LOCK_DELAY = 60 * 60_000;
 
-/** The whole web vault for an export-only session (org scheduled for deletion). */
+/** The whole web vault for an export-only session (org paused or scheduled for deletion). */
 @Component({
   selector: "ky-restricted-export",
   imports: [ReactiveFormsModule, ButtonModule, FormFieldModule, TypographyModule],
@@ -92,6 +92,10 @@ export class RestrictedExportComponent implements OnInit, OnDestroy {
   /** The export and its unwrapped user key, held in memory only until sign-out or leaving. */
   private readonly opened = signal<{ data: RestrictedExport; userKey: Uint8Array } | null>(null);
   protected readonly unlocked = computed(() => this.opened() !== null);
+  /** Known once the export is loaded, from a server that says it. */
+  private readonly organizationStatus = computed(() => this.opened()?.data.organizationStatus);
+  protected readonly paused = computed(() => this.organizationStatus() === "suspended");
+  protected readonly closing = computed(() => this.organizationStatus() === "deletion_scheduled");
   protected readonly busy = signal(false);
   protected readonly error = signal("");
   protected readonly message = signal("");
@@ -247,7 +251,7 @@ export class RestrictedExportComponent implements OnInit, OnDestroy {
       this.message.set(
         failed === 0
           ? "Encrypted export downloaded, with its attachments."
-          : `Encrypted export downloaded. ${failed} attachment(s) could not be downloaded: ${ended ? "your sign-in ended first. Sign in again and download it" : "download it"} again before the organisation is deleted.`,
+          : `Encrypted export downloaded. ${failed} attachment(s) could not be downloaded: ${ended ? "your sign-in ended first. Sign in again and download it" : "download it"} again.`,
       );
     } finally {
       this.downloadEnded();

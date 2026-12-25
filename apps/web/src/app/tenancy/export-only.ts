@@ -22,7 +22,7 @@ export const EXPORT_ATTACHMENT_PATH =
 export const EXPORT_ROUTE = "restricted-export";
 export const KEYRING_BINDING_PATH = "/tenancy/keyring/binding";
 
-/** A KyIdentity `export_only` session: its org is scheduled for deletion (KyVault-backend #11). */
+/** A KyIdentity `export_only` session: its org is paused or scheduled for deletion. */
 export function isExportOnlyToken(token: string | null | undefined): boolean {
   if (!token) {
     return false;

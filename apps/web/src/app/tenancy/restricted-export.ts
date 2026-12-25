@@ -21,6 +21,8 @@ export type RestrictedExport = {
   object: "kyvaultRestrictedExport";
   userId: string;
   email: string;
+  /** Why the export is open: `suspended` or `deletion_scheduled`. Older servers leave it out. */
+  organizationStatus?: string | null;
   kdf: { kdfType: number; iterations: number; memory: number | null; parallelism: number | null };
   key: string;
   privateKey: string;
