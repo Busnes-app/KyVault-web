@@ -10,6 +10,7 @@ import { ApiService } from "@bitwarden/common/abstractions/api.service";
 import { AccountService } from "@bitwarden/common/auth/abstractions/account.service";
 import { TokenService } from "@bitwarden/common/auth/abstractions/token.service";
 import { VaultTimeoutSettingsService } from "@bitwarden/common/key-management/vault-timeout";
+import { ErrorResponse } from "@bitwarden/common/models/response/error.response";
 import { FileDownloadService } from "@bitwarden/common/platform/abstractions/file-download/file-download.service";
 import { I18nService } from "@bitwarden/common/platform/abstractions/i18n.service";
 import { SdkClientFactory } from "@bitwarden/common/platform/abstractions/sdk/sdk-client-factory";
@@ -91,25 +92,22 @@ describe("RestrictedExportComponent", () => {
     fixture.detectChanges();
   });
 
-  it("says why only an export is possible, and how long the sign-in lasts", async () => {
-    const heading = () => page().querySelector("h2")!.textContent!.trim();
-    expect(heading()).toBe("Export your vault");
+  it("says that only an export is possible, and how long the sign-in lasts", () => {
+    expect(page().querySelector("h2")!.textContent!.trim()).toBe("Export your vault");
     expect(page().textContent).toContain("paused or scheduled for deletion");
     expect(page().textContent).toContain("15 minutes");
     expect(page().textContent).toContain(email);
+  });
 
-    for (const [organizationStatus, title, body] of [
-      ["suspended", "Your organisation is paused", "A payment for your organisation is open"],
-      ["deletion_scheduled", "Your organisation is scheduled for deletion", "deleted with it"],
-      [undefined, "Export your vault", "paused or scheduled for deletion"],
-    ]) {
-      api.send.mockResolvedValue({ ...JSON.parse(JSON.stringify(data)), organizationStatus });
-      await enterPassword(password);
-      expect(heading()).toBe(title);
-      expect(page().textContent).toContain(body);
-      component["clear"]();
-      fixture.detectChanges();
-    }
+  it.each([
+    ["suspended", "Your organisation is paused", "A payment for your organisation is open"],
+    ["deletion_scheduled", "Your organisation is scheduled for deletion", "deleted with it"],
+    [undefined, "Export your vault", "paused or scheduled for deletion"],
+  ])("gives the reason once the export is loaded: %s", async (organizationStatus, title, body) => {
+    api.send.mockResolvedValue({ ...JSON.parse(JSON.stringify(data)), organizationStatus });
+    await enterPassword(password);
+    expect(page().querySelector("h2")!.textContent!.trim()).toBe(title);
+    expect(page().textContent).toContain(body);
   });
 
   it("calls only the export route, and refuses a wrong master password", async () => {
@@ -198,6 +196,8 @@ describe("RestrictedExportComponent", () => {
       const zip = await JSZip.loadAsync(downloads.download.mock.calls[0][0].blobData as Blob);
       expect(zip.file("data.json")).not.toBeNull();
       expect(zip.file(/att2/)).toEqual([]);
+      expect(await zip.file("INCOMPLETE.txt")!.async("string")).toContain("/att2");
+      expect(downloads.download.mock.calls[0][0].fileName).toMatch(/_incomplete\.zip$/);
       expect(component["message"]()).toContain("1 attachment(s) could not be downloaded");
       expect(component["busy"]()).toBe(false);
     });
@@ -247,6 +247,8 @@ describe("RestrictedExportComponent", () => {
       for (const n of [0, 1, 2, 3, 4, 5]) {
         expect(await zip.file(`attachments/Bank/f${n}.txt`)!.async("string")).toBe(`body ${n}`);
       }
+      expect(zip.file("INCOMPLETE.txt")).toBeNull();
+      expect(downloads.download.mock.calls[0][0].fileName).not.toContain("incomplete");
       expect(component["message"]()).toContain("with 6 attachment(s)");
       expect(component["missing"]()).toEqual([]);
     });
@@ -262,7 +264,10 @@ describe("RestrictedExportComponent", () => {
       }
       fixture.detectChanges();
 
-      expect((await savedZip()).file(/f1/)).toEqual([]);
+      const zip = await savedZip();
+      expect(zip.file(/f1/)).toEqual([]);
+      expect(await zip.file("INCOMPLETE.txt")!.async("string")).toContain("Bank: f1.txt");
+      expect(downloads.download.mock.calls[0][0].fileName).toContain("incomplete");
       expect(component["missing"]()).toEqual(["Bank: f1.txt"]);
       expect(page().textContent).toContain("Bank: f1.txt");
       expect(component["message"]()).toContain("1 attachment(s) are not in the file");
@@ -280,6 +285,47 @@ describe("RestrictedExportComponent", () => {
       expect(component["missing"]()).toEqual(["Bank: f4.txt", "Bank: f5.txt"]);
       expect(component["message"]()).toContain("Your sign-in ended before everything");
       expect(logout.logout).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      [401, "downloadDecrypted"],
+      [403, "downloadEncrypted"],
+    ] as const)("stops at a %i in the middle of %s and saves nothing", async (status, run) => {
+      const aborted: boolean[] = [];
+      api.send.mockReset();
+      let links = 0;
+      api.send.mockImplementation(async (_method, path: string) => {
+        if (path === "/tenancy/export") {
+          return JSON.parse(JSON.stringify(withFiles));
+        }
+        links++;
+        if (links === 3) {
+          throw new ErrorResponse({ message: "Access has ended." }, status);
+        }
+        return { url: `https://bucket.test/${path.split("/").pop()}` };
+      });
+      global.fetch = jest.fn(
+        (_url: string, { signal }: RequestInit) =>
+          new Promise((_resolve, reject) => {
+            const end = () => {
+              aborted.push(true);
+              reject(new Error("aborted"));
+            };
+            return signal!.aborted ? end() : signal!.addEventListener("abort", end);
+          }),
+      ) as any;
+
+      await enterPassword(password);
+      const key = component["opened"]()!.userKey;
+      await component[run]();
+      fixture.detectChanges();
+
+      expect(aborted).toHaveLength(3);
+      expect(links).toBe(4);
+      expect(downloads.download).not.toHaveBeenCalled();
+      expect(key.every((byte) => byte === 0)).toBe(true);
+      expect(page().querySelector("[role=alert]")!.textContent).toContain("access has ended");
+      expect(component["message"]()).toBe("");
     });
 
     it("locks only after a running download, which it still delivers", async () => {

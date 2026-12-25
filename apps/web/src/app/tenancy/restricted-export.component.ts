@@ -19,6 +19,7 @@ import { ApiService } from "@bitwarden/common/abstractions/api.service";
 import { AccountService } from "@bitwarden/common/auth/abstractions/account.service";
 import { TokenService } from "@bitwarden/common/auth/abstractions/token.service";
 import { VaultTimeoutSettingsService } from "@bitwarden/common/key-management/vault-timeout";
+import { ErrorResponse } from "@bitwarden/common/models/response/error.response";
 import { FileDownloadService } from "@bitwarden/common/platform/abstractions/file-download/file-download.service";
 import { SdkClientFactory } from "@bitwarden/common/platform/abstractions/sdk/sdk-client-factory";
 import { Utils } from "@bitwarden/common/platform/misc/utils";
@@ -53,6 +54,12 @@ const PARALLEL_DOWNLOADS = 4;
 const SESSION_MARGIN = 20;
 /** How long a running download may hold back the lock at most. */
 const MAX_LOCK_DELAY = 60 * 60_000;
+
+/** The server refused the session in the middle of an export: the export is closed. */
+class AccessEndedError extends Error {}
+
+const refused = (error: unknown) =>
+  error instanceof ErrorResponse && [401, 403].includes(error.statusCode);
 
 /** The whole web vault for an export-only session (org paused or scheduled for deletion). */
 @Component({
@@ -207,6 +214,16 @@ export class RestrictedExportComponent implements OnInit, OnDestroy {
     this.error.set("Your export locked again. Unlock it again to continue.");
   }
 
+  /** Nothing is saved: part of an export would look like all of it. */
+  private accessEnded(): void {
+    this.clear();
+    this.message.set("");
+    this.missing.set([]);
+    this.error.set(
+      "Your access has ended, so nothing was saved. Sign in again. If that is refused, your organisation is no longer open for exports.",
+    );
+  }
+
   private downloadEnded(): void {
     this.busy.set(false);
     if (this.expiry.due) {
@@ -242,17 +259,23 @@ export class RestrictedExportComponent implements OnInit, OnDestroy {
       if (this.opened() !== opened) {
         return; // Locked or signed out meanwhile.
       }
+      const missing = attachments.map((ids) => ids.join("/")).filter((path) => !bodies.has(path));
+      const failed = missing.length;
       this.downloads.download({
-        fileName: `kyvault_restricted_export_${this.today()}.zip`,
-        blobData: await encryptedExportZip(opened.data, bodies),
+        fileName: `kyvault_restricted_export_${this.today()}${failed > 0 ? "_incomplete" : ""}.zip`,
+        blobData: await encryptedExportZip(opened.data, bodies, missing),
         downloadMethod: "save",
       });
-      const failed = attachments.length - bodies.size;
       this.message.set(
         failed === 0
           ? "Encrypted export downloaded, with its attachments."
           : `Encrypted export downloaded. ${failed} attachment(s) could not be downloaded: ${ended ? "your sign-in ended first. Sign in again and download it" : "download it"} again.`,
       );
+    } catch (error) {
+      if (!(error instanceof AccessEndedError)) {
+        throw error;
+      }
+      this.accessEnded();
     } finally {
       this.downloadEnded();
     }
@@ -261,7 +284,8 @@ export class RestrictedExportComponent implements OnInit, OnDestroy {
   /**
    * Downloads each attachment and hands its body to `use`; one that fails is skipped. A download
    * that has begun finishes, but no new link is asked for once the session is about to end: the
-   * client would sign out, and lose what it already has. Returns whether that happened.
+   * client would sign out, and lose what it already has. Returns whether that happened. When the
+   * server refuses the session, everything stops with `AccessEndedError`.
    */
   private async eachAttachment<T extends { cipherId: string; id: string }>(
     userId: UserId,
@@ -271,8 +295,9 @@ export class RestrictedExportComponent implements OnInit, OnDestroy {
   ): Promise<boolean> {
     const queue = [...files];
     let ended = false;
+    const stop = new AbortController();
     const worker = async () => {
-      while (queue.length > 0 && !ended && this.opened() === opened) {
+      while (queue.length > 0 && !ended && !stop.signal.aborted && this.opened() === opened) {
         if ((await this.tokens.tokenSecondsRemaining(userId)) < SESSION_MARGIN) {
           ended = true;
           return;
@@ -282,18 +307,29 @@ export class RestrictedExportComponent implements OnInit, OnDestroy {
           return;
         }
         try {
-          use(file, await this.attachmentBody(userId, file.cipherId, file.id));
-        } catch {
+          use(file, await this.attachmentBody(userId, file.cipherId, file.id, stop.signal));
+        } catch (error) {
+          if (refused(error)) {
+            stop.abort();
+          }
           // The caller sees it is missing; the rest of the export still downloads.
         }
       }
     };
     await Promise.all(Array.from({ length: PARALLEL_DOWNLOADS }, worker));
+    if (stop.signal.aborted) {
+      throw new AccessEndedError();
+    }
     return ended;
   }
 
   /** A fresh one-minute link from the server, then the stored (encrypted) body from the bucket. */
-  private async attachmentBody(userId: UserId, cipherId: string, id: string): Promise<Uint8Array> {
+  private async attachmentBody(
+    userId: UserId,
+    cipherId: string,
+    id: string,
+    signal: AbortSignal,
+  ): Promise<Uint8Array> {
     const link = await this.api.send(
       "GET",
       `${EXPORT_PATH}/attachments/${cipherId}/${id}`,
@@ -305,7 +341,7 @@ export class RestrictedExportComponent implements OnInit, OnDestroy {
     if (typeof url !== "string") {
       throw new Error("No attachment link");
     }
-    const response = await fetch(url, { cache: "no-store" });
+    const response = await fetch(url, { cache: "no-store", signal });
     if (response.status !== 200) {
       throw new Error("Attachment download failed");
     }
@@ -350,19 +386,19 @@ export class RestrictedExportComponent implements OnInit, OnDestroy {
       if (this.opened() !== opened) {
         return; // Locked or signed out meanwhile.
       }
-      if (files.length + unreadable.length === 0) {
-        this.save(json, ExportHelper.getFileName("", "json"));
-      } else {
-        this.downloads.download({
-          fileName: ExportHelper.getFileName("", "zip"),
-          blobData: await readableExportZip(json, bodies),
-          downloadMethod: "save",
-        });
-      }
       const missing = [
         ...unreadable,
         ...files.filter((f) => !bodies.has(f.path)).map((f) => f.label),
       ];
+      if (files.length + unreadable.length === 0) {
+        this.save(json, ExportHelper.getFileName("", "json"));
+      } else {
+        this.downloads.download({
+          fileName: ExportHelper.getFileName(missing.length > 0 ? "incomplete" : "", "zip"),
+          blobData: await readableExportZip(json, bodies, missing),
+          downloadMethod: "save",
+        });
+      }
       this.missing.set(missing);
       const left = [
         failed > 0 ? `${failed} item(s) could not be decrypted` : "",
@@ -382,7 +418,11 @@ export class RestrictedExportComponent implements OnInit, OnDestroy {
           .filter(Boolean)
           .join(" "),
       );
-    } catch {
+    } catch (error) {
+      if (error instanceof AccessEndedError) {
+        this.accessEnded();
+        return;
+      }
       this.error.set("Your export could not be decrypted. Download the encrypted export instead.");
     } finally {
       client?.free();

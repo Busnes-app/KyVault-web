@@ -53,8 +53,17 @@ export function exportOnlyFetchGate(): FetchMiddleware {
         (path.endsWith(EXPORT_PATH) || EXPORT_ATTACHMENT_PATH.test(path))) ||
       // The keyring handoff that opens a keyring-only export (KyVault-backend BindingHeaders).
       (request.method === "POST" && path.endsWith(KEYRING_BINDING_PATH));
-    if (!isExportOnlyToken(token) || exportRoute) {
+    if (!isExportOnlyToken(token)) {
       return next(request);
+    }
+    if (exportRoute) {
+      return next(request).then((response) => {
+        // The export page says itself that access has ended; a logout would take it away mid-way.
+        if (request.method === "GET" && [401, 403].includes(response.status)) {
+          throw new ErrorResponse({ message: "Access has ended." }, response.status);
+        }
+        return response;
+      });
     }
     return Promise.reject(
       new ErrorResponse({ message: "This session can only download an export." }, 423),

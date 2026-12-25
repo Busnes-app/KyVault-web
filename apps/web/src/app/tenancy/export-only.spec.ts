@@ -134,6 +134,20 @@ describe("exportOnlyFetchGate", () => {
     expect(logout).toHaveBeenCalledWith("invalidAccessToken");
   });
 
+  it("turns a refused export route into an error of its own, without a logout", async () => {
+    for (const status of [401, 403]) {
+      const { api, logout } = apiWithServer(exportToken, true);
+      jest.spyOn(api, "nativeFetch").mockResolvedValue({
+        status,
+        headers: new Headers(),
+      } as Response);
+      await expect(
+        api.send("GET", "/tenancy/export/attachments/c1/a1", null, userId, true),
+      ).rejects.toMatchObject({ statusCode: status });
+      expect(logout).not.toHaveBeenCalled();
+    }
+  });
+
   it("uses an export-only token until it expires, and renews an ordinary one early", async () => {
     for (const [token, sent] of [
       [exportToken, true],

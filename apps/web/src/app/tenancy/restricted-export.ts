@@ -72,6 +72,16 @@ export function exportAttachments(data: RestrictedExport): [string, string][] {
   return out;
 }
 
+/** An incomplete file says so itself, also long after the page is closed. */
+function listMissing(zip: JSZip, missing: string[]): void {
+  if (missing.length > 0) {
+    zip.file(
+      "INCOMPLETE.txt",
+      ["These attachments are not in this file:", ...missing, ""].join("\n"),
+    );
+  }
+}
+
 /**
  * The encrypted export as a zip: `data.json` is the server's response unchanged, and
  * `attachments/<cipherId>/<attachmentId>` each attachment body as stored, still encrypted.
@@ -79,12 +89,14 @@ export function exportAttachments(data: RestrictedExport): [string, string][] {
 export function encryptedExportZip(
   data: RestrictedExport,
   bodies: Map<string, Uint8Array>,
+  missing: string[] = [],
 ): Promise<Blob> {
   const zip = new JSZip();
   zip.file("data.json", JSON.stringify(data));
   for (const [path, body] of bodies) {
     zip.file(`attachments/${path}`, body);
   }
+  listMissing(zip, missing);
   return zip.generateAsync({ type: "blob" });
 }
 
@@ -125,12 +137,17 @@ export function zipName(name: string, fallback: string, taken: Set<string>): str
 }
 
 /** The readable export as a zip: the stock JSON as `data.json`, and the decrypted attachments. */
-export function readableExportZip(json: string, files: Map<string, Uint8Array>): Promise<Blob> {
+export function readableExportZip(
+  json: string,
+  files: Map<string, Uint8Array>,
+  missing: string[] = [],
+): Promise<Blob> {
   const zip = new JSZip();
   zip.file("data.json", json);
   for (const [path, body] of files) {
     zip.file(path, body);
   }
+  listMissing(zip, missing);
   return zip.generateAsync({ type: "blob" });
 }
 
