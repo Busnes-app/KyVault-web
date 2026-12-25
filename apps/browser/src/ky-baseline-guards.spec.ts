@@ -78,7 +78,7 @@ describe("PR #25 browser import baseline guards", () => {
     for (const file of sourceFiles) {
       const content = fs.readFileSync(file, "utf8");
       expect(content).not.toMatch(/@sentry\//i);
-      expect(content).not.toMatch(/ingest\.sentry\.io/i);
+      expect(content.toLowerCase()).not.toContain("ingest.sentry.io");
       expect(content).not.toContain("https://bitwarden.com/browser-start/");
     }
   });
