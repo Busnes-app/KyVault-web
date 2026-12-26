@@ -20,7 +20,7 @@ const userId = "user-1" as UserId;
 /** The protected members the template uses. */
 type Internals = {
   stepUp: { set(v: boolean): void };
-  form: { setValue(v: { password: string; confirm: string; hint: string }): void };
+  form: { setValue(v: { password: string; confirm: string }): void };
   setPassword(): Promise<void>;
   error(): string;
 };
@@ -78,7 +78,7 @@ describe("KeyringSettingsComponent set master password", () => {
 
   async function submit(password: string) {
     const c = component as unknown as Internals;
-    c.form.setValue({ password, confirm: password, hint: "" });
+    c.form.setValue({ password, confirm: password });
     await c.setPassword();
     return c.error();
   }
@@ -102,6 +102,7 @@ describe("KeyringSettingsComponent set master password", () => {
     await setUp(strict);
     await submit("correct-horse-battery-staple-Zebra-91");
     expect(keyring.setMasterPassword).toHaveBeenCalledTimes(1);
+    expect(keyring.setMasterPassword.mock.calls[0][1]).not.toHaveProperty("masterPasswordHint");
   });
 
   it("keeps the 12-character floor with no policy", async () => {
@@ -119,7 +120,6 @@ describe("KeyringSettingsComponent set master password", () => {
     c.form.setValue({
       password: "correct-horse-battery-staple-Zebra-91",
       confirm: "correct-horse-battery-staple-Zebra-91",
-      hint: "",
     });
     const done = c.setPassword();
     expect(keyring.stepUp).toHaveBeenCalledTimes(1); // synchronously, before any microtask

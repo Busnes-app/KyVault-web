@@ -309,3 +309,80 @@ test(`${own.brand} website icons`, async ({ browser }) => {
   }
   await context.close();
 });
+
+// The hosted Krotri service keeps no password hints, so its build offers no field and sends none,
+// at sign-up and at a password change alike. Ky keeps the hint: field, link and page.
+test(`${own.brand} password hints`, async ({ browser }) => {
+  const context = await browser.newContext({ viewport: viewports.desktop });
+  const page = await context.newPage();
+  const email = `gallery-password-${Date.now()}@example.com`;
+  const hintField = page.locator('[formcontrolname="newPasswordHint"]');
+  // Chromium shows no body for a fetch of a Request object, so the page notes it.
+  const sent = [];
+  await page.exposeFunction("noteSent", (url, body) => sent.push({ url, body }));
+  await page.addInitScript(() => {
+    const realFetch = window.fetch;
+    window.fetch = async (input, init) => {
+      const request = new Request(input, init);
+      if (request.method === "POST") {
+        await window.noteSent(request.url, await request.clone().text());
+      }
+      return realFetch.call(window, request);
+    };
+  });
+  const hintSent = async (path) => {
+    const find = () => sent.find(({ url }) => url.endsWith(path));
+    await expect.poll(() => Boolean(find())).toBe(true);
+    return JSON.parse(find().body).masterPasswordHint || "";
+  };
+  const enterHint = async (hint) => {
+    if (krotri) {
+      await expect(hintField).toHaveCount(0);
+      await expect(page.getByText(/hint/i)).toHaveCount(0);
+    } else {
+      await hintField.fill(hint);
+    }
+  };
+
+  await page.goto("/#/signup");
+  await page.getByLabel(/Email address/).fill(email);
+  await page.getByLabel("Name").fill("Gallery");
+  await page.getByRole("button", { name: "Continue" }).click();
+  await masterPassword(page).fill(user.password);
+  await page.getByRole("textbox", { name: /^Confirm master password/ }).fill(user.password);
+  await page.getByRole("checkbox", { name: /known data breaches/ }).uncheck();
+  await enterHint("first hint");
+  await page.getByRole("button", { name: "Create account" }).click();
+  expect(await hintSent("/accounts/register/finish")).toBe(krotri ? "" : "first hint");
+  await expect(page).toHaveURL(/#\/vault/);
+  const skip = page.getByRole("button", { name: "Skip" });
+  await skip.waitFor({ timeout: 15_000 }).then(
+    () => skip.click(),
+    () => {},
+  );
+
+  await page.goto("/#/settings/security/password");
+  const changed = `${user.password}-changed`;
+  await page.locator('[formcontrolname="currentPassword"]').fill(user.password);
+  await page.locator('[formcontrolname="newPassword"]').fill(changed);
+  await page.locator('[formcontrolname="newPasswordConfirm"]').fill(changed);
+  await page.getByRole("checkbox", { name: /known data breaches/ }).uncheck();
+  await enterHint("second hint");
+  await page.getByRole("button", { name: "Change master password" }).click();
+  expect(await hintSent("/accounts/password")).toBe(krotri ? "" : "second hint");
+  await context.close();
+
+  const signedOut = await browser.newContext({ viewport: viewports.desktop });
+  const visitor = await signedOut.newPage();
+  await visitor.goto("/#/hint");
+  if (krotri) {
+    await expect(visitor).not.toHaveURL(/#\/hint/);
+  } else {
+    await expect(visitor.getByRole("heading", { name: /password hint/i })).toBeVisible();
+    await visitor.goto("/#/login");
+    await visitor.getByLabel(/Email address/).fill(email);
+    await visitor.getByRole("button", { name: "Continue" }).click();
+    await expect(visitor.locator('a[href$="/hint"]')).toBeVisible();
+  }
+  await signedOut.close();
+});

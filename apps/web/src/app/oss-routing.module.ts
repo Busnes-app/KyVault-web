@@ -332,28 +332,33 @@ const routes: Routes = [
         } satisfies RouteDataProperties & AnonLayoutWrapperData,
         children: [{ path: "", component: LoginViaAuthRequestComponent }],
       },
-      {
-        path: AuthRoute.PasswordHint,
-        canActivate: [unauthGuardFn()],
-        data: {
-          pageTitle: {
-            key: "requestPasswordHint",
-          },
-          pageSubtitle: {
-            key: "enterYourAccountEmailAddressAndYourPasswordHintWillBeSentToYou",
-          },
-          pageIcon: UserLockIcon,
-          state: "hint",
-        },
-        children: [
-          { path: "", component: PasswordHintComponent },
-          {
-            path: "",
-            component: EnvironmentSelectorComponent,
-            outlet: "environment-selector",
-          },
-        ],
-      },
+      // The hosted Krotri service keeps no password hints.
+      ...(KY_BRAND.id === "krotri"
+        ? []
+        : [
+            {
+              path: AuthRoute.PasswordHint,
+              canActivate: [unauthGuardFn()],
+              data: {
+                pageTitle: {
+                  key: "requestPasswordHint",
+                },
+                pageSubtitle: {
+                  key: "enterYourAccountEmailAddressAndYourPasswordHintWillBeSentToYou",
+                },
+                pageIcon: UserLockIcon,
+                state: "hint",
+              },
+              children: [
+                { path: "", component: PasswordHintComponent },
+                {
+                  path: "",
+                  component: EnvironmentSelectorComponent,
+                  outlet: "environment-selector",
+                },
+              ],
+            },
+          ]),
       {
         path: AuthRoute.LoginInitiated,
         canActivate: [tdeDecryptionRequiredGuard()],

@@ -49,10 +49,6 @@ type View = "loading" | "unavailable" | "keyringOnly" | "passwordOnly" | "both";
             <bit-label>Confirm master password</bit-label>
             <input bitInput type="password" autocomplete="new-password" formControlName="confirm" />
           </bit-form-field>
-          <bit-form-field>
-            <bit-label>Hint (optional)</bit-label>
-            <input bitInput type="text" formControlName="hint" />
-          </bit-form-field>
           <button bitButton type="submit" buttonType="primary" [disabled]="busy()">
             {{ stepUp() ? "Confirm with Krotri Account and set" : "Set master password" }}
           </button>
@@ -101,7 +97,6 @@ export class KeyringSettingsComponent implements OnInit {
   protected readonly form = new FormGroup({
     password: new FormControl("", { nonNullable: true }),
     confirm: new FormControl("", { nonNullable: true }),
-    hint: new FormControl("", { nonNullable: true }),
   });
   private readonly account = signal<{ id: UserId; email: string } | undefined>(undefined);
   /** The org's master-password policy, loaded before the form shows. */
@@ -144,7 +139,7 @@ export class KeyringSettingsComponent implements OnInit {
   }
 
   protected async setPassword(): Promise<void> {
-    const { password, confirm, hint } = this.form.getRawValue();
+    const { password, confirm } = this.form.getRawValue();
     if (password.length < 12 || password !== confirm) {
       this.error.set("Enter the same password twice, at least 12 characters.");
       return;
@@ -190,7 +185,6 @@ export class KeyringSettingsComponent implements OnInit {
             kdfIterations: kdf.iterations,
             kdfMemory: "memory" in kdf ? kdf.memory : null,
             kdfParallelism: "parallelism" in kdf ? kdf.parallelism : null,
-            masterPasswordHint: hint || null,
           },
           unlock,
         );
