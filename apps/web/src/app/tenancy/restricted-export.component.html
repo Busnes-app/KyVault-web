@@ -1,10 +1,28 @@
 <section aria-labelledby="restricted-export-title" class="tw-text-left">
   <h2 bitTypography="h3" id="restricted-export-title">
-    Your organisation is scheduled for deletion
+    {{
+      paused()
+        ? "Your organisation is paused"
+        : closing()
+          ? "Your organisation is scheduled for deletion"
+          : "Export your vault"
+    }}
   </h2>
   <p bitTypography="body1">
-    You can still download your vault before it is deleted. This export holds only your own personal
-    items and folders. Organisation items are not included.
+    @if (paused()) {
+      A payment for your organisation is open. Until it is settled, you can download your vault but
+      not change it.
+    } @else if (closing()) {
+      Download your vault now. When your organisation is deleted, your vault is deleted with it.
+    } @else {
+      Your organisation is paused or scheduled for deletion. You can still download your vault, but
+      not change it.
+    }
+    The export holds your own items and folders.
+  </p>
+  <p bitTypography="body1">
+    This sign-in lasts 15 minutes. A file that is being downloaded then still finishes. A download
+    that lacks anything is named "incomplete": sign in again and download it once more.
   </p>
 
   @if (!unlocked()) {
@@ -59,9 +77,11 @@
 
     <h3 bitTypography="h4" class="tw-mt-6">Unencrypted export</h3>
     <p bitTypography="body1">
-      A standard JSON vault export that another password manager can import. Your browser decrypts
-      it; nothing is sent to the server. Items in the trash and attachments are left out of this
-      file; the encrypted export holds them.
+      A standard JSON vault export that another password manager can import. If you have
+      attachments, you get a zip file: unpack it, import <code>data.json</code>, and find your files
+      in the <code>attachments</code> folder, sorted by item. Your browser decrypts everything;
+      nothing is sent to the server. Items in the trash are not in the readable file; the encrypted
+      export holds them.
     </p>
     <p bitTypography="body1" class="tw-text-danger">
       This export contains your vault data in an unencrypted format. You should not store or send
@@ -82,13 +102,22 @@
     </div>
   }
 
-  @if (busy()) {
-    <p role="status" class="tw-mt-4">Working…</p>
+  <!-- Always there: a screen reader announces only what changes inside. -->
+  <div role="status" class="tw-mt-4">
+    @if (progress(); as p) {
+      Downloading attachments: {{ p.done }} of {{ p.total }}…
+    } @else if (busy()) {
+      Working…
+    }
+    {{ message() }}
+  </div>
+  @if (missing().length > 0) {
+    <p bitTypography="body1">Missing from the file:</p>
+    <ul>
+      @for (name of missing(); track $index) {
+        <li>{{ name }}</li>
+      }
+    </ul>
   }
-  @if (message()) {
-    <p role="status" class="tw-mt-4">{{ message() }}</p>
-  }
-  @if (error()) {
-    <p role="alert" class="tw-mt-4 tw-text-danger">{{ error() }}</p>
-  }
+  <div role="alert" class="tw-mt-4 tw-text-danger">{{ error() }}</div>
 </section>

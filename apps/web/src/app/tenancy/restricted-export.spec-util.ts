@@ -90,6 +90,118 @@ export function restrictedExportFixture(): RestrictedExport {
   };
 }
 
+/** One item of each other type, with every field the clients write, as KyVault-backend serialises it. */
+export function addOtherTypes(data: RestrictedExport, userKey: Uint8Array): void {
+  const enc = (value: string) => PureCrypto.symmetric_encrypt_string(value, userKey);
+  const all = (names: string[]) => Object.fromEntries(names.map((n) => [n, enc(`the ${n}`)]));
+  const base = data.ciphers[0] as Record<string, unknown>;
+  const add = (n: number, type: number, name: string, extra: object) =>
+    data.ciphers.push({
+      ...base,
+      id: `99999999-9999-4999-8999-99999999999${n}`,
+      type,
+      folderId: null,
+      login: null,
+      notes: null,
+      name: enc(name),
+      ...extra,
+    });
+  add(1, 1, "Everything", {
+    login: {
+      username: enc("alice"),
+      password: enc("s3cret"),
+      totp: enc("JBSWY3DPEHPK3PXP"),
+      passwordRevisionDate: "2026-11-01T00:00:00.000000Z",
+      autofillOnPageLoad: null,
+      uris: [{ uri: enc("https://bank.test"), match: null, uriChecksum: enc("checksum") }],
+      fido2Credentials: [
+        {
+          ...all(["credentialId", "keyValue", "rpId", "rpName", "userHandle", "userName"]),
+          userDisplayName: enc("the userDisplayName"),
+          keyType: enc("public-key"),
+          keyAlgorithm: enc("ECDSA"),
+          keyCurve: enc("P-256"),
+          counter: enc("0"),
+          discoverable: enc("true"),
+          creationDate: "2026-11-01T00:00:00.000Z",
+        },
+      ],
+    },
+    fields: [
+      { type: 0, name: enc("shown"), value: enc("v0"), linkedId: null },
+      { type: 1, name: enc("hidden"), value: enc("v1"), linkedId: null },
+      { type: 2, name: enc("yes or no"), value: enc("true"), linkedId: null },
+      { type: 3, name: enc("linked"), value: null, linkedId: 100 },
+      { type: 0, name: enc("empty"), value: enc(""), linkedId: null },
+    ],
+    passwordHistory: [{ password: enc("older"), lastUsedDate: "2026-10-01T00:00:00.000000Z" }],
+  });
+  add(2, 2, "Note", { notes: enc("the text"), secureNote: { type: 0 } });
+  add(3, 3, "Card", {
+    card: all(["cardholderName", "brand", "number", "expMonth", "expYear", "code"]),
+  });
+  add(4, 4, "Me", {
+    identity: all(
+      "title firstName middleName lastName address1 address2 address3 city state postalCode country company email phone ssn username passportNumber licenseNumber".split(
+        " ",
+      ),
+    ),
+  });
+  add(5, 5, "Server", {
+    sshKey: {
+      privateKey: enc("the privateKey"),
+      publicKey: enc("the publicKey"),
+      keyFingerprint: enc("the keyFingerprint"),
+    },
+  });
+}
+
+/** What `fetch` answers for a file: its body in pieces, as the page reads it. */
+export const fileResponse = (body: Uint8Array | undefined, pieces = 2) => {
+  const step = Math.max(1, Math.ceil((body?.length ?? 0) / pieces));
+  let at = 0;
+  return {
+    status: body ? 200 : 403,
+    body: {
+      getReader: () => ({
+        read: async () => {
+          const value = body!.slice(at, at + step);
+          at += step;
+          return value.length > 0 ? { done: false, value } : { done: true, value: undefined };
+        },
+      }),
+    },
+  };
+};
+
+/** Item `index` of `data` gets these files, encrypted as the clients do; returns their bodies. */
+export function addFiles(
+  data: RestrictedExport,
+  index: number,
+  userKey: Uint8Array,
+  files: { id: string; name: string; body: Uint8Array; legacy?: boolean }[],
+): Record<string, Uint8Array> {
+  const cipher = data.ciphers[index] as Record<string, unknown>;
+  const itemKey = cipher.key
+    ? PureCrypto.unwrap_symmetric_key(cipher.key as string, userKey)
+    : userKey;
+  const bodies: Record<string, Uint8Array> = {};
+  cipher.attachments = files.map(({ id, name, body, legacy }) => {
+    const fileKey = PureCrypto.make_user_key_aes256_cbc_hmac();
+    bodies[id] = PureCrypto.symmetric_encrypt_filedata(body, legacy ? itemKey : fileKey);
+    return {
+      object: "attachment",
+      id,
+      url: null as string | null,
+      size: String(bodies[id].length),
+      sizeName: "1 KB",
+      fileName: PureCrypto.symmetric_encrypt_string(name, itemKey),
+      key: legacy ? null : PureCrypto.wrap_symmetric_key(fileKey, itemKey),
+    };
+  });
+  return bodies;
+}
+
 export const newSdkClient = () =>
   new PasswordManagerClient(
     { get_access_token: () => Promise.resolve(undefined) },
