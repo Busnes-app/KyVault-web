@@ -793,12 +793,17 @@ const routes: Routes = [
         component: RequestSMAccessComponent,
         data: { titleId: "requestAccessToSecretsManager" },
       },
-      {
-        path: "create-organization",
-        component: CreateOrganizationComponent,
-        canActivate: [addPlanRedirectGuard],
-        data: { titleId: "newOrganization" } satisfies RouteDataProperties,
-      },
+      // Hosted has no organizations of its own to create.
+      ...(KY_BRAND.id === "krotri"
+        ? []
+        : [
+            {
+              path: "create-organization",
+              component: CreateOrganizationComponent,
+              canActivate: [addPlanRedirectGuard],
+              data: { titleId: "newOrganization" } satisfies RouteDataProperties,
+            },
+          ]),
       {
         path: "settings",
         component: KySettingsLayoutComponent,
@@ -828,11 +833,15 @@ const routes: Routes = [
             component: DomainRulesComponent,
             data: { titleId: "domainRules" } satisfies RouteDataProperties,
           },
-          {
-            path: "add-plan",
-            component: CreateOrganizationComponent,
-            data: { titleId: "addPlan" } satisfies RouteDataProperties,
-          },
+          ...(KY_BRAND.id === "krotri"
+            ? []
+            : [
+                {
+                  path: "add-plan",
+                  component: CreateOrganizationComponent,
+                  data: { titleId: "addPlan" } satisfies RouteDataProperties,
+                },
+              ]),
           {
             path: "subscription",
             loadChildren: () =>

@@ -8,6 +8,7 @@ import { AccountService } from "@bitwarden/common/auth/abstractions/account.serv
 import { BillingApiServiceAbstraction } from "@bitwarden/common/billing/abstractions/billing-api.service.abstraction";
 import { I18nService } from "@bitwarden/common/platform/abstractions/i18n.service";
 import { PlatformUtilsService } from "@bitwarden/common/platform/abstractions/platform-utils.service";
+import { KY_BRAND, kyBrandFor } from "@bitwarden/common/platform/theming/ky-brand";
 import { mockAccountServiceWith } from "@bitwarden/common/spec";
 import { OrganizationId, UserId } from "@bitwarden/common/types/guid";
 import { CipherArchiveService } from "@bitwarden/common/vault/abstractions/cipher-archive.service";
@@ -30,6 +31,11 @@ import {
 import { OrganizationWarningsService } from "@bitwarden/web-vault/app/billing/organizations/warnings/services";
 
 import { VaultFilterComponent } from "./vault-filter.component";
+
+jest.mock("@bitwarden/common/platform/theming/ky-brand", () => {
+  const actual = jest.requireActual("@bitwarden/common/platform/theming/ky-brand");
+  return { ...actual, KY_BRAND: { ...actual.kyBrandFor("ky") } };
+});
 
 const USER_ID = "user-1" as UserId;
 const ORG_ID_1 = "org-1" as OrganizationId;
@@ -288,6 +294,8 @@ describe("VaultFilterComponent", () => {
   });
 
   describe("addOrganizationFilter", () => {
+    afterEach(() => Object.assign(KY_BRAND, kyBrandFor("ky")));
+
     describe("add label", () => {
       it('uses "newOrganization" when the VFO1 flag is off', async () => {
         const section = await component.addOrganizationFilter();
@@ -305,6 +313,14 @@ describe("VaultFilterComponent", () => {
 
       it("omits the add action when the SingleOrg policy applies", async () => {
         policyService.policyAppliesToUser$.mockReturnValue(of(true));
+
+        const section = await component.addOrganizationFilter();
+
+        expect(section.add).toBeUndefined();
+      });
+
+      it("omits the add action on hosted, which creates no organizations", async () => {
+        Object.assign(KY_BRAND, kyBrandFor("krotri"));
 
         const section = await component.addOrganizationFilter();
 
