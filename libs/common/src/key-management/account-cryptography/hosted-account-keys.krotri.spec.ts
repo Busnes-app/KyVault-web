@@ -4,6 +4,7 @@ import {
   IncompleteAccountKeysError,
   hostedUpgradeToken,
   requireHostedAccountKeys,
+  requireV2UserKey,
 } from "./hosted-account-keys";
 
 jest.mock("../../platform/theming/ky-brand", () => {
@@ -33,6 +34,14 @@ describe("account keys in the hosted build", () => {
   it.each(Object.keys(parts))("refuses V2 keys without %s", (part) => {
     const state = { V2: { ...parts, [part]: undefined } } as never;
     expect(() => requireHostedAccountKeys(state)).toThrow(IncompleteAccountKeysError);
+  });
+
+  it("accepts a V2 user key, and wipes any other", () => {
+    const key = new Uint8Array(69).fill(1);
+    expect(requireV2UserKey(key)).toBe(key);
+    const other = new Uint8Array(64).fill(1);
+    expect(() => requireV2UserKey(other)).toThrow(IncompleteAccountKeysError);
+    expect(other).toEqual(new Uint8Array(64));
   });
 
   it("uses no upgrade token", () => {

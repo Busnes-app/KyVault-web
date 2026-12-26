@@ -1,9 +1,14 @@
 import * as JSZip from "jszip";
 
-import { requireHostedAccountKeys } from "@bitwarden/common/key-management/account-cryptography/hosted-account-keys";
+import {
+  IncompleteAccountKeysError,
+  requireHostedAccountKeys,
+  requireV2UserKey,
+} from "@bitwarden/common/key-management/account-cryptography/hosted-account-keys";
 import { PrivateKeysResponseModel } from "@bitwarden/common/key-management/keys/response/private-keys.response";
 import { CipherWithIdExport, FolderWithIdExport } from "@bitwarden/common/models/export";
 import { Utils } from "@bitwarden/common/platform/misc/utils";
+import { KY_BRAND } from "@bitwarden/common/platform/theming/ky-brand";
 import { CipherData } from "@bitwarden/common/vault/models/data/cipher.data";
 import { Cipher } from "@bitwarden/common/vault/models/domain/cipher";
 import { CipherResponse } from "@bitwarden/common/vault/models/response/cipher.response";
@@ -232,6 +237,19 @@ function accountState(data: RestrictedExport): WrappedAccountCryptographicState 
   );
 }
 
+/** In the hosted build, throws unless the opened user key and the account keys are V2 keys. */
+export function requireExportKeys(data: RestrictedExport, userKey: Uint8Array): void {
+  if (KY_BRAND.id !== "krotri") {
+    return;
+  }
+  requireV2UserKey(userKey);
+  try {
+    accountState(data);
+  } catch {
+    throw new IncompleteAccountKeysError(); // The response model has an error of its own.
+  }
+}
+
 /** Unwraps the user key with the master password, in the browser. Throws on a wrong password. */
 export function unlockRestrictedExport(data: RestrictedExport, masterPassword: string): Uint8Array {
   // Salt as MasterPasswordService.emailToSalt.
@@ -274,19 +292,24 @@ function lostValues(
   key = "",
 ): number {
   if (typeof source === "string") {
-    // V1 values have parts between bars; a V2 value (type 7) is one block of text.
-    const encrypted = /^(?:7\.[A-Za-z0-9+/=]+$|\d\.[^|]+\|([^|]+))/.exec(source);
+    if (source.startsWith("7.")) {
+      // A V2 value, whatever follows: a damaged one is lost too. V2 values are padded, so only
+      // opening one tells an empty text. An item always has a name.
+      if (view == null || (view === "" && key === "name")) {
+        return 1;
+      }
+      return (view !== "" && view !== source) || opens(source) ? 0 : 1;
+    }
+    // V1 values have parts between bars.
+    const encrypted = /^\d\.[^|]+\|([^|]+)/.exec(source);
     if (encrypted == null || view === source) {
       return 0;
     }
     if (view !== "") {
       return view == null ? 1 : 0;
     }
-    // An item always has a name. One V1 block can be an empty text; V2 values are padded, so
-    // their length says nothing.
-    const empty =
-      key !== "name" && (encrypted[1] == null ? opens(source) : encrypted[1].length <= 24);
-    return empty ? 0 : 1;
+    // An item always has a name. One block can be an empty text.
+    return key !== "name" && encrypted[1].length <= 24 ? 0 : 1;
   }
   if (source == null || typeof source !== "object") {
     return 0;

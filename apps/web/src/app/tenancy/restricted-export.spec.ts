@@ -274,6 +274,38 @@ describe("restricted export of an account with V2 keys", () => {
     }
   });
 
+  it.each<[string, (value: string) => string]>([
+    ["one character changed", (v) => v.slice(0, 60) + (v[60] === "A" ? "B" : "A") + v.slice(61)],
+    ["its end cut off", (v) => v.slice(0, -7)],
+    ["other characters in it", (v) => `${v.slice(0, 40)}!|*${v.slice(43)}`],
+    ["a space after it", (v) => `${v} `],
+    ["nothing after its type", () => "7."],
+  ])("counts a damaged value as lost: %s", async (_, damage) => {
+    const data = restrictedExportFixture(v2Account());
+    const userKey = unlockRestrictedExport(data, password);
+    data.ciphers = data.ciphers.slice(0, 1);
+    addOtherTypes(data, userKey);
+    const items = data.ciphers as any[];
+    items[0].notes = damage(items[0].notes);
+    items[1].login.username = damage(items[1].login.username);
+    items[1].login.fido2Credentials[0].keyValue = damage(
+      items[1].login.fido2Credentials[0].keyValue,
+    );
+    items[2].name = damage(items[2].name);
+    const client = newSdkClient();
+    try {
+      const { unopened } = await decryptRestrictedExport(data, userKey, client);
+      expect(unopened).toEqual([
+        "Bank: 1 field(s)",
+        // The user name, and the whole passkey: the SDK leaves it out for one damaged value.
+        "Everything: 13 field(s)",
+        `Item ${items[2].id}: 1 field(s)`,
+      ]);
+    } finally {
+      client.free();
+    }
+  });
+
   it("does not open with a part of the keys missing", async () => {
     const data = restrictedExportFixture(v2Account());
     const userKey = unlockRestrictedExport(data, password);

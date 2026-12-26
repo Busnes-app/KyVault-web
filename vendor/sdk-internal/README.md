@@ -15,7 +15,8 @@ code of its own.
 - **Same patch in KyVault-for-Android.** Both repositories check the patch against the same
   SHA-256 (`SHA256SUMS`). Change it in both at once.
 - **Check:** `scripts/check-vendored-sdk.sh` compares the patch, the package and the lockfile. CI
-  runs it.
+  runs it. It proves which package is installed, not that the package was built from this commit and
+  this patch: only building it again (below) and comparing the checksum shows that.
 
 ## Build it again
 

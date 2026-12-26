@@ -789,6 +789,51 @@ wasm("Vault keyring unlock (real X-Wing WASM, real SDK, real ApiService)", () =>
     expect(t.unlock.unlockWithDecryptedUserKey).not.toHaveBeenCalled();
   });
 
+  // The mock below never fails: what refuses these is the SDK, before anything is stored.
+  it.each<[string, (keys: Record<string, any>, other: Record<string, any>) => object]>([
+    ["every part", (_, other) => other],
+    [
+      "the signing key",
+      (keys, other) => ({
+        ...keys,
+        signatureKeyPair: {
+          ...keys.signatureKeyPair,
+          wrappedSigningKey: other.signatureKeyPair.wrappedSigningKey,
+        },
+      }),
+    ],
+    [
+      "the signed public key",
+      (keys, other) => ({
+        ...keys,
+        publicKeyEncryptionKeyPair: {
+          ...keys.publicKeyEncryptionKeyPair,
+          signedPublicKey: other.publicKeyEncryptionKeyPair.signedPublicKey,
+        },
+      }),
+    ],
+    [
+      "the private key",
+      (keys, other) => ({
+        ...keys,
+        publicKeyEncryptionKeyPair: {
+          ...keys.publicKeyEncryptionKeyPair,
+          wrappedPrivateKey: other.publicKeyEncryptionKeyPair.wrappedPrivateKey,
+        },
+      }),
+    ],
+    ["the security state", (keys, other) => ({ ...keys, securityState: other.securityState })],
+  ])("a race lost with 409 stores nothing when %s is another account's", async (_, change) => {
+    const winner = v2Account();
+    const { t, landing } = await loseRace(
+      winner.userKey,
+      change(winner.accountKeys, v2Account().accountKeys),
+    );
+    expect(landing).toEqual({ kind: "locked", code: "decrypt_failed" });
+    expect(t.cryptoState.setAccountCryptographicState).not.toHaveBeenCalled();
+    expect(t.unlock.unlockWithDecryptedUserKey).not.toHaveBeenCalled();
+  });
+
   it("a race lost with 409 stays locked when the winner's envelope holds a V1 user key", async () => {
     const { t, landing } = await loseRace(
       PureCrypto.make_user_key_aes256_cbc_hmac(),

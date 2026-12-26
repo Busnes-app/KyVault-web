@@ -16,13 +16,14 @@ import { ForceSetPasswordReason } from "@bitwarden/common/auth/models/domain/for
 import { AccountCryptographicStateService } from "@bitwarden/common/key-management/account-cryptography/account-cryptographic-state.service";
 import {
   IncompleteAccountKeysError,
-  V2_USER_KEY_BYTES,
   requireV2AccountKeys,
+  requireV2UserKey,
 } from "@bitwarden/common/key-management/account-cryptography/hosted-account-keys";
 import { PrivateKeysResponseModel } from "@bitwarden/common/key-management/keys/response/private-keys.response";
 import { InternalMasterPasswordServiceAbstraction } from "@bitwarden/common/key-management/master-password/abstractions/master-password.service.abstraction";
 import { MasterPasswordUnlockData } from "@bitwarden/common/key-management/master-password/types/master-password.types";
 import { SdkClientFactory } from "@bitwarden/common/platform/abstractions/sdk/sdk-client-factory";
+import { asUuid } from "@bitwarden/common/platform/abstractions/sdk/sdk.service";
 import { Utils } from "@bitwarden/common/platform/misc/utils";
 import {
   KeyringError,
@@ -48,7 +49,7 @@ import { KeyService } from "@bitwarden/key-management";
 // eslint-disable-next-line no-restricted-imports -- the SDK's user key type, as LockComponent
 import { SymmetricCryptoKey } from "@bitwarden/legacy-crypto";
 import { ManagedSettingsService } from "@bitwarden/managed-settings";
-import { WrappedAccountCryptographicState } from "@bitwarden/sdk-internal";
+import { PasswordManagerClient, WrappedAccountCryptographicState } from "@bitwarden/sdk-internal";
 import { UnlockMethod, UnlockService } from "@bitwarden/unlock";
 
 /** sessionStorage: the public `keyring_pk` of the sign-in in flight (as Chat). */
@@ -135,15 +136,6 @@ const locked = (e: unknown): Landing => ({
         ? "decrypt_failed"
         : "unavailable",
 });
-
-/** The key, if it has the length of a V2 user key; any other is wiped and never used. */
-function v2UserKey(userKey: Uint8Array): Uint8Array {
-  if (userKey.length !== V2_USER_KEY_BYTES) {
-    userKey.fill(0);
-    throw new IncompleteAccountKeysError();
-  }
-  return userKey;
-}
 
 /** The KyIdentity step-up was refused or abandoned; nothing was written. */
 export class StepUpRequired extends Error {}
@@ -452,21 +444,58 @@ export class VaultKeyringService {
       new PrivateKeysResponseModel(keys.accountKeys).toWrappedAccountCryptographicState(),
     );
     const userKey = await this.openUserKey(kek, binding, stored);
-    await this.cryptoState.setAccountCryptographicState(state, userId);
-    await this.unlockWith(userId, userKey);
+    try {
+      // Nothing of the answer is stored before the SDK has opened all of it with this key.
+      await this.proveAccountKeys(userId, userKey, state);
+      await this.cryptoState.setAccountCryptographicState(state, userId);
+      await this.unlockWith(userId, userKey);
+    } finally {
+      userKey.fill(0);
+    }
     return { kind: "unlocked" };
   }
 
-  /** The SDK makes every key, in a client of its own that has no token and no account. */
-  private async makeAccountKeys({ kek, binding }: Opened): Promise<NewAccountKeys> {
+  /** Runs `use` with an SDK client of its own, which has no token and no account. */
+  private async withOwnClient<T>(use: (client: PasswordManagerClient) => Promise<T>): Promise<T> {
     const client = await this.sdkClients.createSdkClient(
       { get_access_token: () => Promise.resolve(undefined) },
       null,
       await firstValueFrom(this.managedSettings.client$),
     );
     try {
+      return await use(client);
+    } finally {
+      client.free();
+    }
+  }
+
+  /** Throws unless every part of `state` belongs together and opens with `userKey`. */
+  private async proveAccountKeys(
+    userId: UserId,
+    userKey: Uint8Array,
+    state: WrappedAccountCryptographicState,
+  ): Promise<void> {
+    try {
+      await this.withOwnClient((client) =>
+        client.crypto().initialize_user_crypto({
+          userId: asUuid(userId),
+          // Neither is used with an opened key.
+          email: "",
+          kdfParams: { pBKDF2: { iterations: 600_000 } },
+          accountCryptographicState: state,
+          method: { decryptedKey: { decrypted_user_key: Utils.fromBufferToB64(userKey) } },
+        }),
+      );
+    } catch {
+      throw new IncompleteAccountKeysError();
+    }
+  }
+
+  /** The SDK makes every key. */
+  private async makeAccountKeys({ kek, binding }: Opened): Promise<NewAccountKeys> {
+    return this.withOwnClient(async (client) => {
       const made = client.crypto().make_account_keys();
-      const userKey = v2UserKey(new Uint8Array(Utils.fromB64ToArray(made.userKey)));
+      const userKey = requireV2UserKey(new Uint8Array(Utils.fromB64ToArray(made.userKey)));
       const envelope = await sealEnvelope(kek, wrapContext(binding, 1), userKey);
       return {
         userKey,
@@ -478,9 +507,7 @@ export class VaultKeyringService {
           accountKeys: JSON.parse(made.accountKeys),
         },
       };
-    } finally {
-      client.free();
-    }
+    });
   }
 
   /** D3, after the master-password unlock: seal the user key in memory and add the wrap. */
@@ -593,7 +620,7 @@ export class VaultKeyringService {
     binding: VaultBinding,
     stored: StoredWrap,
   ): Promise<Uint8Array> {
-    return v2UserKey(
+    return requireV2UserKey(
       await openEnvelope(kek, wrapContext(binding, stored.keyVersion), stored.envelope),
     );
   }
@@ -626,7 +653,7 @@ export class VaultKeyringService {
       throw new Error("Unlock your vault first");
     }
     // An owned copy: never wipe the live key buffer.
-    const copy = v2UserKey(Utils.fromB64ToArray(userKey.keyB64));
+    const copy = requireV2UserKey(Utils.fromB64ToArray(userKey.keyB64));
     try {
       const envelope = await sealEnvelope(kek, wrapContext(binding, 1), copy);
       return { keyringUserKey: Utils.fromBufferToB64(envelope), keyVersion: 1 };

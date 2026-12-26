@@ -23,6 +23,15 @@ export function requireV2AccountKeys(
   return state;
 }
 
+/** Returns `userKey` when it has the length of a V2 user key; any other is wiped and never used. */
+export function requireV2UserKey(userKey: Uint8Array): Uint8Array {
+  if (userKey.length !== V2_USER_KEY_BYTES) {
+    userKey.fill(0);
+    throw new IncompleteAccountKeysError();
+  }
+  return userKey;
+}
+
 /**
  * Every hosted account starts with V2 keys, so the hosted build opens no other kind. The
  * self-hosted build opens V1 accounts as before.
