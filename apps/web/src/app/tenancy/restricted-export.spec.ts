@@ -19,6 +19,7 @@ import {
   newSdkClient,
   password,
   restrictedExportFixture,
+  v2Account,
 } from "./restricted-export.spec-util";
 
 const otherFolder = "22222222-2222-4222-8222-222222222223";
@@ -238,6 +239,48 @@ describe("files of the readable export", () => {
         "Server",
       ]);
       expect(doc.items[0].folderId).toBe(otherFolder);
+    } finally {
+      client.free();
+    }
+  });
+});
+
+describe("restricted export of an account with V2 keys", () => {
+  it("opens every kind of item, and names what does not open", async () => {
+    const data = restrictedExportFixture(v2Account());
+    const userKey = unlockRestrictedExport(data, password);
+    expect(userKey).toHaveLength(69);
+    data.ciphers = data.ciphers.slice(0, 1);
+    addOtherTypes(data, userKey);
+    const client = newSdkClient();
+    const again = newSdkClient();
+    try {
+      const whole = await decryptRestrictedExport(data, userKey, client);
+      expect(whole.unopened).toEqual([]);
+      const names = ["Bank", "Everything", "Note", "Card", "Me", "Server"];
+      expect(JSON.parse(whole.json).items.map((i: any) => i.name)).toEqual(names);
+
+      const otherKey = v2Account().userKey;
+      const other = PureCrypto.symmetric_encrypt_string("lost", otherKey);
+      (data.ciphers[1] as any).fields[1].value = other;
+      (data.ciphers[3] as any).card.code = other;
+      // An empty text is not a lost one, although both have the same length.
+      (data.ciphers[0] as any).notes = PureCrypto.symmetric_encrypt_string("", userKey);
+      const part = await decryptRestrictedExport(data, userKey, again);
+      expect(part.unopened).toEqual(["Everything: 1 field(s)", "Card: 1 field(s)"]);
+    } finally {
+      client.free();
+      again.free();
+    }
+  });
+
+  it("does not open with a part of the keys missing", async () => {
+    const data = restrictedExportFixture(v2Account());
+    const userKey = unlockRestrictedExport(data, password);
+    (data.accountKeys as any).securityState = null;
+    const client = newSdkClient();
+    try {
+      await expect(decryptRestrictedExport(data, userKey, client)).rejects.toThrow();
     } finally {
       client.free();
     }

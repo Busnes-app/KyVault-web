@@ -3,6 +3,10 @@ import { Observable, Subject, firstValueFrom, map } from "rxjs";
 import { AccountService } from "@bitwarden/common/auth/abstractions/account.service";
 import { assertNonNullish } from "@bitwarden/common/auth/utils";
 import { AccountCryptographicStateService } from "@bitwarden/common/key-management/account-cryptography/account-cryptographic-state.service";
+import {
+  hostedUpgradeToken,
+  requireHostedAccountKeys,
+} from "@bitwarden/common/key-management/account-cryptography/hosted-account-keys";
 import { InternalMasterPasswordServiceAbstraction } from "@bitwarden/common/key-management/master-password/abstractions/master-password.service.abstraction";
 import { V2UpgradeTokenStateService } from "@bitwarden/common/key-management/upgrade-token/abstractions/v2-upgrade-token-state.service.abstraction";
 import { RegisterSdkService } from "@bitwarden/common/platform/abstractions/sdk/register-sdk.service";
@@ -229,7 +233,7 @@ export class DefaultUnlockService implements UnlockService {
       email: await this.getEmail(userId),
       accountCryptographicState: await this.getAccountCryptographicState(userId),
       method: initMethod,
-      upgradeToken: await this.getV2UpgradeToken(userId),
+      upgradeToken: hostedUpgradeToken(await this.getV2UpgradeToken(userId)),
     });
   }
 
@@ -240,7 +244,7 @@ export class DefaultUnlockService implements UnlockService {
       this.accountCryptographicStateService.accountCryptographicState$(userId),
     );
     assertNonNullish(accountCryptographicState, "Account cryptographic state is required");
-    return accountCryptographicState!;
+    return requireHostedAccountKeys(accountCryptographicState!);
   }
 
   private async getKdfParams(userId: UserId): Promise<Kdf> {

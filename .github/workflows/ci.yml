@@ -95,6 +95,20 @@ jobs:
       - name: Build context excludes secrets
         run: scripts/check-docker-context.sh apps/web/Dockerfile apps/web libs
 
+  # KyVault-for-Android carries the same patch file and checks the same checksum.
+  vendored-sdk:
+    name: Vendored SDK
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Check out repo
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Patch and package match their checksums
+        run: scripts/check-vendored-sdk.sh
+
   browser-upstream-fidelity:
     name: Browser upstream fidelity
     runs-on: ubuntu-24.04

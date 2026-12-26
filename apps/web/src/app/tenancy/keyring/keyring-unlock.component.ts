@@ -15,6 +15,7 @@ const MESSAGES: Record<string, string> = {
   binding_expired: "The sign-in took too long.",
   seed_missing: "This sign-in started in another tab or expired.",
   decrypt_failed: "Your Krotri Account's key did not open this vault. Nothing was changed.",
+  setup_failed: "Your vault could not be set up. Nothing was saved. Try again.",
   rate_limited: "Too many attempts. Wait a moment.",
 };
 
@@ -85,11 +86,12 @@ export class KeyringUnlockComponent implements OnInit {
     this.busy.set(true);
     try {
       await this.keyring.stepUp(userId);
-      await this.show(await this.keyring.initialize(userId));
     } catch {
       await this.show({ kind: "stepUp" });
       this.error.set("Your Krotri Account did not confirm. Try again.");
+      return;
     }
+    await this.show(await this.keyring.initialize(userId));
   }
 
   private async show(landing: Landing): Promise<void> {
