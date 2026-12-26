@@ -26,6 +26,7 @@ import { I18nService } from "@bitwarden/common/platform/abstractions/i18n.servic
 import { PlatformUtilsService } from "@bitwarden/common/platform/abstractions/platform-utils.service";
 import { ValidationService } from "@bitwarden/common/platform/abstractions/validation.service";
 import { Utils } from "@bitwarden/common/platform/misc/utils";
+import { KY_BRAND } from "@bitwarden/common/platform/theming/ky-brand";
 import { UserId } from "@bitwarden/common/types/guid";
 import { CipherService } from "@bitwarden/common/vault/abstractions/cipher.service";
 // This import has been flagged as unallowed for this class. It may be involved in a circular dependency loop.
@@ -200,6 +201,9 @@ export class InputPasswordComponent implements OnInit {
     },
   );
 
+  /** The hosted Krotri service keeps no password hints: the form offers none and passes on "". */
+  protected readonly hintOffered = KY_BRAND.id !== "krotri";
+
   protected get minPasswordLengthMsg() {
     if (
       this.masterPasswordPolicyOptions != undefined &&
@@ -238,7 +242,7 @@ export class InputPasswordComponent implements OnInit {
   }
 
   private addFormFieldsIfNecessary() {
-    if (this.flow !== InputPasswordFlow.ChangePasswordDelegation) {
+    if (this.flow !== InputPasswordFlow.ChangePasswordDelegation && this.hintOffered) {
       this.formGroup.addControl(
         "newPasswordHint",
         this.formBuilder.nonNullable.control("", [
@@ -255,7 +259,9 @@ export class InputPasswordComponent implements OnInit {
           this.i18nService.t("hintEqualsPassword"),
         ),
       ]);
+    }
 
+    if (this.flow !== InputPasswordFlow.ChangePasswordDelegation) {
       this.formGroup.addControl("checkForBreaches", this.formBuilder.nonNullable.control(true));
     }
 
