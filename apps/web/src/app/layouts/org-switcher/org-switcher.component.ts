@@ -12,6 +12,7 @@ import { AccountService } from "@bitwarden/common/auth/abstractions/account.serv
 import { BillingApiServiceAbstraction } from "@bitwarden/common/billing/abstractions/billing-api.service.abstraction";
 import { FeatureFlag } from "@bitwarden/common/enums/feature-flag.enum";
 import { ConfigService } from "@bitwarden/common/platform/abstractions/config/config.service";
+import { KY_BRAND } from "@bitwarden/common/platform/theming/ky-brand";
 import {
   A11yTitleDirective,
   DialogService,
@@ -37,6 +38,9 @@ import { orgIconTile } from "@bitwarden/vault";
   ],
 })
 export class OrgSwitcherComponent {
+  /** Hosted has no organizations of its own to create. */
+  protected readonly canCreate = KY_BRAND.id !== "krotri";
+
   /** Under VFO1, "Add plan" in Settings replaces the "New organization" entry. */
   protected readonly vfo1Enabled = toSignal(
     inject(ConfigService).getFeatureFlag$(FeatureFlag.VFO1Foundation),

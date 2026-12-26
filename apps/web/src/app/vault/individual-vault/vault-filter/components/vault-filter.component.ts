@@ -21,6 +21,7 @@ import { BillingApiServiceAbstraction } from "@bitwarden/common/billing/abstract
 import { I18nService } from "@bitwarden/common/platform/abstractions/i18n.service";
 import { PlatformUtilsService } from "@bitwarden/common/platform/abstractions/platform-utils.service";
 import { uuidAsString } from "@bitwarden/common/platform/abstractions/sdk/sdk.service";
+import { KY_BRAND } from "@bitwarden/common/platform/theming/ky-brand";
 import { UserId } from "@bitwarden/common/types/guid";
 import { CipherArchiveService } from "@bitwarden/common/vault/abstractions/cipher-archive.service";
 import { CipherService } from "@bitwarden/common/vault/abstractions/cipher.service";
@@ -259,12 +260,14 @@ export class VaultFilterComponent implements OnInit, OnDestroy {
       ),
     );
 
-    const addAction = !singleOrgPolicy
-      ? {
-          text: this.vfo1TerminologyService.enabled() ? "newVault" : "newOrganization",
-          route: "/create-organization",
-        }
-      : undefined;
+    // Hosted has no organizations of its own to create.
+    const addAction =
+      KY_BRAND.id !== "krotri" && !singleOrgPolicy
+        ? {
+            text: this.vfo1TerminologyService.enabled() ? "newVault" : "newOrganization",
+            route: "/create-organization",
+          }
+        : undefined;
 
     const orgFilterSection: VaultFilterSection = {
       data$: this.vaultFilterService.organizationTree$,

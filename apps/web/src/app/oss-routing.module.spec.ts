@@ -60,3 +60,40 @@ describe("web import routes", () => {
     expect(whenOn).toBe(true);
   });
 });
+
+describe("organization creation routes", () => {
+  const paths = ["create-organization", "add-plan"];
+  const saved = process.env.KY_BRAND;
+
+  // The route list is built when the module loads, so each brand loads its own copy.
+  function creationRoutes(brand: string): string[] {
+    process.env.KY_BRAND = brand;
+    let found: string[] = [];
+    jest.isolateModules(() => {
+      /* eslint-disable @typescript-eslint/no-require-imports */
+      const { RouterModule } = require("@angular/router");
+      const forRoot = jest.spyOn(RouterModule, "forRoot");
+      require("./oss-routing.module");
+      /* eslint-enable @typescript-eslint/no-require-imports */
+      const routes = forRoot.mock.calls[0][0] as Route[];
+      found = paths.filter((path) => findRoute(routes, path).length > 0);
+    });
+    return found;
+  }
+
+  afterEach(() => {
+    if (saved === undefined) {
+      delete process.env.KY_BRAND;
+    } else {
+      process.env.KY_BRAND = saved;
+    }
+  });
+
+  it("exist on self-hosted", () => {
+    expect(creationRoutes("ky")).toEqual(paths);
+  });
+
+  it("are missing on hosted", () => {
+    expect(creationRoutes("krotri")).toEqual([]);
+  });
+});
