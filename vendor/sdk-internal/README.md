@@ -25,7 +25,8 @@ docker run --rm -v "$PWD/vendor/sdk-internal:/src:ro" -v "$PWD/sdk-out:/out" ky-
   /src/build.sh /out
 ```
 
-`sdk-out/SHA256SUMS` then shows the checksum in `SHA256SUMS` here.
+The build is reproducible: `sdk-out/SHA256SUMS` then shows the package checksum from `SHA256SUMS`
+here.
 
 ## Move to a newer SDK
 
