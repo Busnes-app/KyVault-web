@@ -20,6 +20,17 @@
 +        Ok(self.0.make_account_keys()?)
 +    }
  }
+--- a/crates/bitwarden-uniffi/src/error.rs	2026-12-09 03:31:24
++++ b/crates/bitwarden-uniffi/src/error.rs	2026-12-26 11:00:00
+@@ -26,6 +26,8 @@
+     #[error(transparent)]
+     MobileCrypto(#[from] bitwarden_core::key_management::crypto::CryptoClientError),
+     #[error(transparent)]
++    MakeKeys(#[from] bitwarden_core::key_management::crypto::MakeKeysError),
++    #[error(transparent)]
+     ReinitUserCrypto(#[from] bitwarden_core::key_management::crypto::ReinitUserCryptoError),
+     #[error(transparent)]
+     AuthValidate(#[from] bitwarden_core::auth::AuthValidateError),
 --- a/crates/bitwarden-core/src/key_management/crypto_client.rs	2026-12-09 03:31:24
 +++ b/crates/bitwarden-core/src/key_management/crypto_client.rs	2026-12-26 08:52:28
 @@ -8,10 +8,10 @@
