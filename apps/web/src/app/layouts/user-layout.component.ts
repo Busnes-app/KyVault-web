@@ -14,7 +14,7 @@ import {
 } from "@bitwarden/common/admin-console/abstractions/organization/organization.service.abstraction";
 import { PolicyService } from "@bitwarden/common/admin-console/abstractions/policy/policy.service.abstraction";
 import { AccountService } from "@bitwarden/common/auth/abstractions/account.service";
-import { getUserId } from "@bitwarden/common/auth/services/account.service";
+import { getOptionalUserId, getUserId } from "@bitwarden/common/auth/services/account.service";
 import { FeatureFlag } from "@bitwarden/common/enums/feature-flag.enum";
 import { ConfigService } from "@bitwarden/common/platform/abstractions/config/config.service";
 import { SyncService } from "@bitwarden/common/platform/sync";
@@ -68,8 +68,9 @@ export class UserLayoutComponent implements OnInit {
     KY_BRAND.id === "krotri"
       ? ((decryption: UserDecryptionOptionsServiceAbstraction) =>
           inject(AccountService).activeAccount$.pipe(
-            getUserId,
-            switchMap((id) => decryption.hasMasterPasswordById$(id)),
+            getOptionalUserId,
+            // Signing out ends the account while this layout is still on screen.
+            switchMap((id) => (id == null ? of(false) : decryption.hasMasterPasswordById$(id))),
           ))(inject(UserDecryptionOptionsServiceAbstraction))
       : of(true),
     { initialValue: KY_BRAND.id !== "krotri" },
