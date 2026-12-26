@@ -40,6 +40,7 @@ import { MessagingService } from "@bitwarden/common/platform/abstractions/messag
 import { PlatformUtilsService } from "@bitwarden/common/platform/abstractions/platform-utils.service";
 import { ValidationService } from "@bitwarden/common/platform/abstractions/validation.service";
 import { Utils } from "@bitwarden/common/platform/misc/utils";
+import { KY_BRAND } from "@bitwarden/common/platform/theming/ky-brand";
 import { PasswordStrengthServiceAbstraction } from "@bitwarden/common/tools/password-strength";
 // This import has been flagged as unallowed for this class. It may be involved in a circular dependency loop.
 // eslint-disable-next-line no-restricted-imports
@@ -100,6 +101,8 @@ export class LoginComponent implements OnInit, OnDestroy {
 
   private destroy$ = new Subject<void>();
   readonly Icons = { WaveIcon, VaultIcon, LockIcon };
+  /** The hosted Krotri service keeps no password hints. */
+  protected readonly hintOffered = KY_BRAND.id !== "krotri";
   protected readonly hostedSsoOnly = inject(HOSTED_SSO_ONLY);
   protected hostedSsoState: "redirecting" | "failed" | "signed_out" | null = null;
 
