@@ -1,11 +1,12 @@
 // FIXME: Update this file to be type safe and remove this and next line
 // @ts-strict-ignore
-import { Component, Inject } from "@angular/core";
+import { Component, Inject, computed, inject } from "@angular/core";
 import { FormControl, FormGroup } from "@angular/forms";
 import { Router } from "@angular/router";
 
 import { ApiService } from "@bitwarden/common/abstractions/api.service";
 import { UserVerificationService } from "@bitwarden/common/auth/abstractions/user-verification/user-verification.service.abstraction";
+import { SecretVerificationRequest } from "@bitwarden/common/auth/models/request/secret-verification.request";
 import { Verification } from "@bitwarden/common/auth/types/verification";
 import { I18nService } from "@bitwarden/common/platform/abstractions/i18n.service";
 import { PlatformUtilsService } from "@bitwarden/common/platform/abstractions/platform-utils.service";
@@ -20,6 +21,7 @@ import {
 
 import { UserVerificationModule } from "../../auth/shared/components/user-verification";
 import { SharedModule } from "../../shared";
+import { TenancyService, isHosted } from "../../tenancy/tenancy.service";
 
 export interface PurgeVaultDialogData {
   organizationId: string;
@@ -33,6 +35,9 @@ export interface PurgeVaultDialogData {
 })
 export class PurgeVaultComponent {
   organizationId: string = null;
+  private readonly tenancy = inject(TenancyService);
+  /** A hosted server asks for a fresh Krotri Account sign-in instead (`tenancy/step-up.ts`). */
+  protected readonly hosted = computed(() => isHosted(this.tenancy.state()));
 
   formGroup = new FormGroup({
     masterPassword: new FormControl<Verification>(null),
@@ -53,10 +58,10 @@ export class PurgeVaultComponent {
   }
 
   submit = async () => {
-    const response = this.userVerificationService
-      .buildRequest(this.formGroup.value.masterPassword)
-      .then((request) => this.apiService.postPurgeCiphers(request, this.organizationId));
-    await response;
+    const request = this.hosted()
+      ? new SecretVerificationRequest()
+      : await this.userVerificationService.buildRequest(this.formGroup.value.masterPassword);
+    await this.apiService.postPurgeCiphers(request, this.organizationId);
     this.toastService.showToast({
       variant: "success",
       title: null,

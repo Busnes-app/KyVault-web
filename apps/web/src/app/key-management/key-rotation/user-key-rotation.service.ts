@@ -42,6 +42,7 @@ import { UserKeyRotationServiceAbstraction } from "@bitwarden/user-crypto-manage
 import { OrganizationUserResetPasswordService } from "../../admin-console/organizations/members/services/organization-user-reset-password/organization-user-reset-password.service";
 import { WebauthnLoginAdminService } from "../../auth/core";
 import { EmergencyAccessService } from "../../auth/emergency-access";
+import { TenancyService } from "../../tenancy/tenancy.service";
 
 import { AccountKeysRequest } from "./request/account-keys.request";
 import { MasterPasswordUnlockDataRequest } from "./request/master-password-unlock-data.request";
@@ -83,6 +84,7 @@ export class UserKeyRotationService {
     private kdfConfigService: KdfConfigService,
     private masterPasswordService: MasterPasswordServiceAbstraction,
     private sdkUserKeyRotationService: UserKeyRotationServiceAbstraction,
+    private tenancy: TenancyService,
   ) {}
 
   /**
@@ -135,14 +137,7 @@ export class UserKeyRotationService {
       );
 
       if (success) {
-        this.toastService.showToast({
-          variant: "success",
-          title: this.i18nService.t("rotationCompletedTitle"),
-          message: this.i18nService.t("rotationCompletedDesc"),
-          timeout: 15000,
-        });
-
-        await this.logoutService.logout(user.id, "userKeyRotation");
+        await this.finishRotation(user.id);
       }
       return;
     }
@@ -208,6 +203,11 @@ export class UserKeyRotationService {
     await this.apiService.postUserKeyUpdate(request);
     this.logService.info("[Userkey rotation] Userkey rotation request posted to server");
 
+    await this.finishRotation(user.id);
+  }
+
+  /** Tells the user what changed, then signs out. */
+  private async finishRotation(userId: UserId): Promise<void> {
     this.toastService.showToast({
       variant: "success",
       title: this.i18nService.t("rotationCompletedTitle"),
@@ -215,7 +215,21 @@ export class UserKeyRotationService {
       timeout: 15000,
     });
 
-    await this.logoutService.logout(user.id, "userKeyRotation");
+    // The status is from before the rotation. The server deleted the kit with the old key, and a
+    // toast is too easy to miss: a printed kit looks as good as ever.
+    const tenancy = this.tenancy.state();
+    if (tenancy.kind === "ready" && tenancy.status.recovery.hasPersonalRecoveryKit) {
+      await this.dialogService.openSimpleDialog({
+        type: "warning",
+        title: { key: "kyOldKitTitle" },
+        content: { key: "kyOldKitContent" },
+        acceptButtonText: { key: "ok" },
+        cancelButtonText: null,
+        disableClose: true,
+      });
+    }
+
+    await this.logoutService.logout(userId, "userKeyRotation");
   }
 
   protected async ensureIsAllowedToRotateUserKey(): Promise<void> {

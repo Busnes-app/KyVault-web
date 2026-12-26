@@ -109,6 +109,11 @@ export function tenancyAllows(
   );
 }
 
+/** Hosted accounts mostly have no master password: a KyIdentity step-up confirms who they are. */
+export function isHosted(state: TenancyState): boolean {
+  return state.kind === "ready" && state.status.multiTenant;
+}
+
 @Injectable({ providedIn: "root" })
 export class TenancyService {
   private readonly api = inject(ApiService);
