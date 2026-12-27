@@ -345,7 +345,10 @@ export class RestrictedExportComponent implements OnInit, OnDestroy {
     signal: AbortSignal,
   ): Promise<void> {
     try {
-      requireExportKeys(data, userKey);
+      await orStopped(
+        requireExportKeys(data, userKey, () => this.newClient()),
+        signal,
+      );
     } catch (error) {
       userKey.fill(0);
       throw error;
@@ -510,6 +513,15 @@ export class RestrictedExportComponent implements OnInit, OnDestroy {
     return verificationSuccess;
   }
 
+  /** An SDK client of its own, which has no token and no account. The caller frees it. */
+  private async newClient(): Promise<PasswordManagerClient> {
+    return this.sdkClients.createSdkClient(
+      { get_access_token: () => Promise.resolve(undefined) },
+      null,
+      await firstValueFrom(this.managedSettings.client$),
+    );
+  }
+
   protected async downloadDecrypted(): Promise<void> {
     const opened = this.opened();
     const account = this.account();
@@ -528,11 +540,7 @@ export class RestrictedExportComponent implements OnInit, OnDestroy {
       const bodies = new Map<string, Uint8Array>();
       let client: PasswordManagerClient | undefined;
       try {
-        client = await this.sdkClients.createSdkClient(
-          { get_access_token: () => Promise.resolve(undefined) },
-          null,
-          await firstValueFrom(this.managedSettings.client$),
-        );
+        client = await this.newClient();
         if (signal.aborted) {
           return;
         }

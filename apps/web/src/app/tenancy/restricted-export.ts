@@ -237,16 +237,41 @@ function accountState(data: RestrictedExport): WrappedAccountCryptographicState 
   );
 }
 
-/** In the hosted build, throws unless the opened user key and the account keys are V2 keys. */
-export function requireExportKeys(data: RestrictedExport, userKey: Uint8Array): void {
+/** Opens the account keys in `client` with the user key. Throws unless all of them belong to it. */
+function initializeClient(
+  data: RestrictedExport,
+  userKey: Uint8Array,
+  client: PasswordManagerClient,
+): Promise<void> {
+  return client.crypto().initialize_user_crypto({
+    userId: data.userId as unknown as SdkUserId,
+    email: data.email,
+    kdfParams: sdkKdf(data.kdf),
+    accountCryptographicState: accountState(data),
+    method: { decryptedKey: { decrypted_user_key: Utils.fromBufferToB64(userKey) } },
+  });
+}
+
+/**
+ * In the hosted build, throws unless the opened user key and the account keys are V2 keys and belong
+ * together. `newClient` makes a throwaway SDK client for that.
+ */
+export async function requireExportKeys(
+  data: RestrictedExport,
+  userKey: Uint8Array,
+  newClient: () => Promise<PasswordManagerClient>,
+): Promise<void> {
   if (KY_BRAND.id !== "krotri") {
     return;
   }
   requireV2UserKey(userKey);
+  const client = await newClient();
   try {
-    accountState(data);
+    await initializeClient(data, userKey, client);
   } catch {
-    throw new IncompleteAccountKeysError(); // The response model has an error of its own.
+    throw new IncompleteAccountKeysError(); // The SDK and the response model have their own errors.
+  } finally {
+    client.free();
   }
 }
 
@@ -333,13 +358,7 @@ export async function decryptRestrictedExport(
   userKey: Uint8Array,
   client: PasswordManagerClient,
 ): Promise<{ json: string; trashed: number; files: ReadableFile[]; unopened: string[] }> {
-  await client.crypto().initialize_user_crypto({
-    userId: data.userId as unknown as SdkUserId,
-    email: data.email,
-    kdfParams: sdkKdf(data.kdf),
-    accountCryptographicState: accountState(data),
-    method: { decryptedKey: { decrypted_user_key: Utils.fromBufferToB64(userKey) } },
-  });
+  await initializeClient(data, userKey, client);
 
   const doc = { encrypted: false, folders: [] as FolderWithIdExport[], items: [] as unknown[] };
   const files: ReadableFile[] = [];

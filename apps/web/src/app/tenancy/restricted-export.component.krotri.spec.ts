@@ -128,6 +128,20 @@ describe("RestrictedExportComponent in the hosted build", () => {
           return restrictedExportFixture(account);
         },
       ],
+      [
+        way,
+        "complete V2 account keys of another user key",
+        () => ({ ...restrictedExportFixture(v2Account()), accountKeys: v2Account().accountKeys }),
+      ],
+      [
+        way,
+        "a signature key pair of another account",
+        () => {
+          const account = v2Account();
+          account.accountKeys.signatureKeyPair = v2Account().accountKeys.signatureKeyPair;
+          return restrictedExportFixture(account);
+        },
+      ],
     ]),
   )("with the %s, does not open %s", async (way, _, data) => {
     const component = await unlock(way, data());
