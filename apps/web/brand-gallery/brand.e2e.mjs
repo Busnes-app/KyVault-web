@@ -113,9 +113,7 @@ async function checkLegalFooter(page) {
   const parts = await footer.evaluate((el) =>
     [...el.children].map((child) => [...child.classList].find((c) => c.startsWith("ky-"))),
   );
-  expect(parts).toEqual(
-    krotri ? ["ky-legal-links", "ky-legal-line"] : ["ky-legal-line"],
-  );
+  expect(parts).toEqual(krotri ? ["ky-legal-links", "ky-legal-line"] : ["ky-legal-line"]);
   await expect(footer.locator(".ky-legal-line")).toHaveText(own.strings.operatorLine);
   if (krotri) {
     await expect(footer.locator(".ky-legal-links a")).toHaveText(["EULA", "Privacy Policy"]);
