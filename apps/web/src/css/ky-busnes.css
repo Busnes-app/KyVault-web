@@ -807,7 +807,7 @@ app-report-card .tw-bg-background-alt2 {
 }
 
 /* ---------- Legal footer (ky-ui shell.css .ky-legal-footer, owner 21 Dec 2026) ----------
-   EULA · Privacy Policy, then the operator line, then (hosted Krotri) the code notice. Same size,
+   EULA · Privacy Policy, then the operator line. Same size,
    spacing and "·" divider as ky-ui; no rule above it and no licence in it. */
 .ky-legal-footer {
   box-sizing: border-box;
