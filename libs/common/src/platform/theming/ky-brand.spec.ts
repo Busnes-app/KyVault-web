@@ -79,7 +79,7 @@ describe("ky-ui brand source", () => {
 });
 
 describe("KyVault build flavours", () => {
-  it("names the Ky build KyVault with the technology line, no legal links and no notice", () => {
+  it("names the Ky build KyVault with the technology line, no legal links", () => {
     expect(kyBrandFor("ky")).toEqual({
       id: "ky",
       name: "KyVault",
@@ -87,15 +87,16 @@ describe("KyVault build flavours", () => {
       short: "KyVault",
       suite: "Ky",
       operatorLine: "Built on Ky Technologies.",
-      // Self-hosted: the server is the user's own, so no "Code not verified" notice.
-      codeNotice: undefined,
+      trustText:
+        "In a browser, you trust this server to send you the right code each time you open the app. " +
+        "The phone apps are signed and don't load their code from the server.",
       legal: undefined,
       defaultTheme: "system",
       foreignNames: ["Krotri Vault"],
     });
   });
 
-  it("names the Krotri build Krotri Vault with the operator line, legal links and notice", () => {
+  it("names the Krotri build Krotri Vault with the operator line and legal links", () => {
     expect(kyBrandFor("krotri")).toEqual({
       id: "krotri",
       name: "Krotri Vault",
@@ -104,8 +105,10 @@ describe("KyVault build flavours", () => {
       // ky-ui keeps "Ky Technologies" together with a no-break space.
       suite: "Krotri",
       operatorLine: "Krotri, built on Ky\u00a0Technologies.",
-      // Hosted: shown on every page by the legal footer (owner, 21 Dec 2026).
-      codeNotice: "Code not verified: you're trusting Krotri's server for this page.",
+      trustText:
+        "In a browser, you trust Krotri's server to send you the right code each time you open the app. " +
+        "The phone apps are signed and don't load their own code from the server. " +
+        "Signing in to them opens a Krotri Account page in the browser, and you trust that page the same way.",
       legal: {
         eula: "https://krotri.com/eula.html",
         privacy: "https://krotri.com/privacy.html",

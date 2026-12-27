@@ -30,9 +30,9 @@ describe("KyLegalFooterComponent", () => {
     await TestBed.configureTestingModule({ imports: [KyLegalFooterComponent] }).compileComponents();
   });
 
-  it("ends the hosted Krotri build with the legal links, the operator line and the notice", () => {
+  it("ends the hosted Krotri build with the legal links and the operator line", () => {
     const footer = render("krotri");
-    expect(parts(footer)).toEqual(["ky-legal-links", "ky-legal-line", "ky-code-notice"]);
+    expect(parts(footer)).toEqual(["ky-legal-links", "ky-legal-line"]);
 
     const links = Array.from(footer.querySelectorAll<HTMLAnchorElement>(".ky-legal-links a"));
     expect(links.map((a) => [a.textContent?.trim(), a.href])).toEqual([
@@ -47,11 +47,6 @@ describe("KyLegalFooterComponent", () => {
     // ky-ui keeps "Ky Technologies" together with a no-break space.
     expect(footer.querySelector(".ky-legal-line")?.textContent).toBe(
       "Krotri, built on Ky\u00a0Technologies.",
-    );
-    const notice = footer.querySelector(".ky-code-notice");
-    expect(notice?.getAttribute("role")).toBe("note");
-    expect(notice?.textContent?.trim()).toBe(
-      "Code not verified: you're trusting Krotri's server for this page.",
     );
   });
 

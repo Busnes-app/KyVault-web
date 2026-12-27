@@ -19,10 +19,11 @@ export interface KyBrand {
   /** The one-line footer sentence. */
   readonly operatorLine: string;
   /**
-   * Hosted Krotri only: the "Code not verified" notice the legal footer shows on every page, since
-   * the server also serves this page's code. The self-hosted Ky build shows none.
+   * What a browser user trusts, shown with the encryption settings (Settings, Security, Keys).
+   * ky-ui's brand strings carry the same text from 0.23.0; it is written out here because the
+   * vendored copy is older.
    */
-  readonly codeNotice?: string;
+  readonly trustText: string;
   readonly legal?: { readonly eula: string; readonly privacy: string };
   /** ky-ui theme default: "system" (Busnes following the OS) or a pair ID. */
   readonly defaultTheme: string;
@@ -42,10 +43,13 @@ export function kyBrandFor(id: KyBrandId): KyBrand {
     short: own.products.kyvault.launcherLabel,
     suite: own.suite,
     operatorLine: own.strings.operatorLine,
-    codeNotice:
+    trustText:
       id === "krotri"
-        ? `Code not verified: you're trusting ${own.suite}'s server for this page.`
-        : undefined,
+        ? "In a browser, you trust Krotri's server to send you the right code each time you open the app. " +
+          "The phone apps are signed and don't load their own code from the server. " +
+          "Signing in to them opens a Krotri Account page in the browser, and you trust that page the same way."
+        : "In a browser, you trust this server to send you the right code each time you open the app. " +
+          "The phone apps are signed and don't load their code from the server.",
     legal: "legal" in own ? own.legal : undefined,
     defaultTheme: own.defaultTheme,
     foreignNames: Object.freeze([other.products.kyvault.name]),
