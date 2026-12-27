@@ -19,6 +19,7 @@ import { LogoutService } from "@bitwarden/auth/common";
 import { ApiService } from "@bitwarden/common/abstractions/api.service";
 import { AccountService } from "@bitwarden/common/auth/abstractions/account.service";
 import { TokenService } from "@bitwarden/common/auth/abstractions/token.service";
+import { IncompleteAccountKeysError } from "@bitwarden/common/key-management/account-cryptography/hosted-account-keys";
 import { VaultTimeoutSettingsService } from "@bitwarden/common/key-management/vault-timeout";
 import { ErrorResponse } from "@bitwarden/common/models/response/error.response";
 import { FileDownloadService } from "@bitwarden/common/platform/abstractions/file-download/file-download.service";
@@ -54,6 +55,7 @@ import {
   exportAttachments,
   exportZip,
   parseRestrictedExport,
+  requireExportKeys,
   unlockRestrictedExport,
 } from "./restricted-export";
 import {
@@ -256,6 +258,8 @@ export class RestrictedExportComponent implements OnInit, OnDestroy {
         await this.signInAgain(account.id);
       } else if (error instanceof AccessEndedError || refused(error)) {
         this.accessEnded();
+      } else if (error instanceof IncompleteAccountKeysError) {
+        this.error.set("The keys of your account are not complete, so your export was not opened.");
       } else if (error instanceof ExportTooLargeError) {
         this.error.set(
           "This export is too large for one file, which can hold 4 GB or 65,535 files at most. Nothing was saved.",
@@ -340,6 +344,15 @@ export class RestrictedExportComponent implements OnInit, OnDestroy {
     userId: UserId,
     signal: AbortSignal,
   ): Promise<void> {
+    try {
+      await orStopped(
+        requireExportKeys(data, userKey, () => this.newClient()),
+        signal,
+      );
+    } catch (error) {
+      userKey.fill(0);
+      throw error;
+    }
     const lockAfter = await this.lockAfterMs(userId);
     if (signal.aborted) {
       userKey.fill(0);
@@ -500,6 +513,15 @@ export class RestrictedExportComponent implements OnInit, OnDestroy {
     return verificationSuccess;
   }
 
+  /** An SDK client of its own, which has no token and no account. The caller frees it. */
+  private async newClient(): Promise<PasswordManagerClient> {
+    return this.sdkClients.createSdkClient(
+      { get_access_token: () => Promise.resolve(undefined) },
+      null,
+      await firstValueFrom(this.managedSettings.client$),
+    );
+  }
+
   protected async downloadDecrypted(): Promise<void> {
     const opened = this.opened();
     const account = this.account();
@@ -518,11 +540,7 @@ export class RestrictedExportComponent implements OnInit, OnDestroy {
       const bodies = new Map<string, Uint8Array>();
       let client: PasswordManagerClient | undefined;
       try {
-        client = await this.sdkClients.createSdkClient(
-          { get_access_token: () => Promise.resolve(undefined) },
-          null,
-          await firstValueFrom(this.managedSettings.client$),
-        );
+        client = await this.newClient();
         if (signal.aborted) {
           return;
         }

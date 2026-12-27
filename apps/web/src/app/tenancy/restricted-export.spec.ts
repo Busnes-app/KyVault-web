@@ -19,6 +19,7 @@ import {
   newSdkClient,
   password,
   restrictedExportFixture,
+  v2Account,
 } from "./restricted-export.spec-util";
 
 const otherFolder = "22222222-2222-4222-8222-222222222223";
@@ -238,6 +239,80 @@ describe("files of the readable export", () => {
         "Server",
       ]);
       expect(doc.items[0].folderId).toBe(otherFolder);
+    } finally {
+      client.free();
+    }
+  });
+});
+
+describe("restricted export of an account with V2 keys", () => {
+  it("opens every kind of item, and names what does not open", async () => {
+    const data = restrictedExportFixture(v2Account());
+    const userKey = unlockRestrictedExport(data, password);
+    expect(userKey).toHaveLength(69);
+    data.ciphers = data.ciphers.slice(0, 1);
+    addOtherTypes(data, userKey);
+    const client = newSdkClient();
+    const again = newSdkClient();
+    try {
+      const whole = await decryptRestrictedExport(data, userKey, client);
+      expect(whole.unopened).toEqual([]);
+      const names = ["Bank", "Everything", "Note", "Card", "Me", "Server"];
+      expect(JSON.parse(whole.json).items.map((i: any) => i.name)).toEqual(names);
+
+      const otherKey = v2Account().userKey;
+      const other = PureCrypto.symmetric_encrypt_string("lost", otherKey);
+      (data.ciphers[1] as any).fields[1].value = other;
+      (data.ciphers[3] as any).card.code = other;
+      // An empty text is not a lost one, although both have the same length.
+      (data.ciphers[0] as any).notes = PureCrypto.symmetric_encrypt_string("", userKey);
+      const part = await decryptRestrictedExport(data, userKey, again);
+      expect(part.unopened).toEqual(["Everything: 1 field(s)", "Card: 1 field(s)"]);
+    } finally {
+      client.free();
+      again.free();
+    }
+  });
+
+  it.each<[string, (value: string) => string]>([
+    ["one character changed", (v) => v.slice(0, 60) + (v[60] === "A" ? "B" : "A") + v.slice(61)],
+    ["its end cut off", (v) => v.slice(0, -7)],
+    ["other characters in it", (v) => `${v.slice(0, 40)}!|*${v.slice(43)}`],
+    ["a space after it", (v) => `${v} `],
+    ["nothing after its type", () => "7."],
+  ])("counts a damaged value as lost: %s", async (_, damage) => {
+    const data = restrictedExportFixture(v2Account());
+    const userKey = unlockRestrictedExport(data, password);
+    data.ciphers = data.ciphers.slice(0, 1);
+    addOtherTypes(data, userKey);
+    const items = data.ciphers as any[];
+    items[0].notes = damage(items[0].notes);
+    items[1].login.username = damage(items[1].login.username);
+    items[1].login.fido2Credentials[0].keyValue = damage(
+      items[1].login.fido2Credentials[0].keyValue,
+    );
+    items[2].name = damage(items[2].name);
+    const client = newSdkClient();
+    try {
+      const { unopened } = await decryptRestrictedExport(data, userKey, client);
+      expect(unopened).toEqual([
+        "Bank: 1 field(s)",
+        // The user name, and the whole passkey: the SDK leaves it out for one damaged value.
+        "Everything: 13 field(s)",
+        `Item ${items[2].id}: 1 field(s)`,
+      ]);
+    } finally {
+      client.free();
+    }
+  });
+
+  it("does not open with a part of the keys missing", async () => {
+    const data = restrictedExportFixture(v2Account());
+    const userKey = unlockRestrictedExport(data, password);
+    (data.accountKeys as any).securityState = null;
+    const client = newSdkClient();
+    try {
+      await expect(decryptRestrictedExport(data, userKey, client)).rejects.toThrow();
     } finally {
       client.free();
     }

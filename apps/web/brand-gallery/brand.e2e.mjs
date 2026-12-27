@@ -34,6 +34,21 @@ const viewports = {
 const masterPassword = (page) =>
   page.getByRole("textbox", { name: "Master password * (required)", exact: true });
 
+// The hosted build opens only accounts with V2 keys. The gallery server leaves the choice at sign-up
+// to the client, so turn that on in the server's answer.
+async function newContext(browser, options) {
+  const context = await browser.newContext(options);
+  if (krotri) {
+    await context.route("**/api/config", async (route) => {
+      const response = await route.fetch();
+      const config = await response.json();
+      config.featureStates = { ...config.featureStates, "pm-27278-v2-password-registration": true };
+      await route.fulfill({ response, json: config });
+    });
+  }
+  return context;
+}
+
 async function signUp(page, email, password) {
   await page.goto("/#/signup");
   await page.getByLabel(/Email address/).fill(email);
@@ -173,7 +188,7 @@ async function shot(page, label) {
 for (const scheme of ["light", "dark"]) {
   for (const [width, viewport] of Object.entries(viewports)) {
     test(`${own.brand} ${scheme} ${width}`, async ({ browser }) => {
-      const context = await browser.newContext({ colorScheme: scheme, viewport });
+      const context = await newContext(browser, { colorScheme: scheme, viewport });
       const page = await context.newPage();
       const label = `${own.brand}-${scheme}-${width}`;
 
@@ -271,7 +286,7 @@ for (const scheme of ["light", "dark"]) {
 // Hosted Krotri loads no website icons: each icon request names a saved site's domain. The Ky
 // build does load one, which shows this check would see an icon request if Krotri made it.
 test(`${own.brand} website icons`, async ({ browser }) => {
-  const context = await browser.newContext({ viewport: viewports.desktop });
+  const context = await newContext(browser, { viewport: viewports.desktop });
   const page = await context.newPage();
   const iconRequests = [];
   page.on("request", (req) => {
@@ -313,7 +328,7 @@ test(`${own.brand} website icons`, async ({ browser }) => {
 // The hosted Krotri service keeps no password hints, so its build offers no field and sends none,
 // at sign-up and at a password change alike. Ky keeps the hint: field, link and page.
 test(`${own.brand} password hints`, async ({ browser }) => {
-  const context = await browser.newContext({ viewport: viewports.desktop });
+  const context = await newContext(browser, { viewport: viewports.desktop });
   const page = await context.newPage();
   const email = `gallery-password-${Date.now()}@example.com`;
   const hintField = page.locator('[formcontrolname="newPasswordHint"]');
@@ -372,7 +387,7 @@ test(`${own.brand} password hints`, async ({ browser }) => {
   expect(await hintSent("/accounts/password")).toBe(krotri ? "" : "second hint");
   await context.close();
 
-  const signedOut = await browser.newContext({ viewport: viewports.desktop });
+  const signedOut = await newContext(browser, { viewport: viewports.desktop });
   const visitor = await signedOut.newPage();
   await visitor.goto("/#/hint");
   if (krotri) {

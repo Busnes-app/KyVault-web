@@ -1,4 +1,11 @@
-import { ManagedSettingsClient, PasswordManagerClient, PureCrypto } from "@bitwarden/sdk-internal";
+import { createHash } from "crypto";
+
+import {
+  ManagedSettingsClient,
+  PasswordManagerClient,
+  PureCrypto,
+  WrappedAccountCryptographicState,
+} from "@bitwarden/sdk-internal";
 
 import { RestrictedExport } from "./restricted-export";
 
@@ -6,10 +13,36 @@ export const email = "Member@Example.test";
 export const password = "correct horse battery staple";
 export const folderId = "22222222-2222-4222-8222-222222222222";
 
-/** A restricted export as KyVault-backend serialises it, encrypted with the real SDK. */
-export function restrictedExportFixture(): RestrictedExport {
+export type V2Account = {
+  userKey: Uint8Array;
+  userKeyId: string;
+  state: WrappedAccountCryptographicState;
+  accountKeys: Record<string, any>;
+};
+
+/** V2 account keys from the real SDK, with `accountKeys` as KyVault-backend stores and returns it. */
+export function v2Account(): V2Account {
+  const client = newSdkClient();
+  try {
+    const made = client.crypto().make_account_keys();
+    return {
+      userKey: Uint8Array.from(Buffer.from(made.userKey, "base64")),
+      userKeyId: made.userKeyId,
+      state: made.accountCryptographicState,
+      accountKeys: JSON.parse(made.accountKeys),
+    };
+  } finally {
+    client.free();
+  }
+}
+
+/**
+ * A restricted export as KyVault-backend serialises it, encrypted with the real SDK: of a V1
+ * account, or of `account`.
+ */
+export function restrictedExportFixture(account?: V2Account): RestrictedExport {
   const kdf = { pBKDF2: { iterations: 600000 } };
-  const userKey = PureCrypto.make_user_key_aes256_cbc_hmac();
+  const userKey = account?.userKey ?? PureCrypto.make_user_key_aes256_cbc_hmac();
   const itemKey = PureCrypto.make_user_key_aes256_cbc_hmac();
   const enc = (value: string, key = userKey) => PureCrypto.symmetric_encrypt_string(value, key);
   const cipher = (id: string, extra: object): Record<string, unknown> => ({
@@ -46,7 +79,10 @@ export function restrictedExportFixture(): RestrictedExport {
       email.toLowerCase(),
       kdf,
     ),
-    privateKey: PureCrypto.wrap_decapsulation_key(PureCrypto.rsa_generate_keypair(), userKey),
+    privateKey:
+      account?.accountKeys.publicKeyEncryptionKeyPair.wrappedPrivateKey ??
+      PureCrypto.wrap_decapsulation_key(PureCrypto.rsa_generate_keypair(), userKey),
+    ...(account ? { accountKeys: account.accountKeys } : {}),
     folders: [
       { id: folderId, name: enc("Work"), revisionDate: "2026-11-01T00:00:00.000000Z" },
     ] as RestrictedExport["folders"],
@@ -106,6 +142,7 @@ export function addOtherTypes(data: RestrictedExport, userKey: Uint8Array): void
       name: enc(name),
       ...extra,
     });
+  const checksum = createHash("sha256").update("https://bank.test").digest("base64");
   add(1, 1, "Everything", {
     login: {
       username: enc("alice"),
@@ -113,7 +150,7 @@ export function addOtherTypes(data: RestrictedExport, userKey: Uint8Array): void
       totp: enc("JBSWY3DPEHPK3PXP"),
       passwordRevisionDate: "2026-11-01T00:00:00.000000Z",
       autofillOnPageLoad: null,
-      uris: [{ uri: enc("https://bank.test"), match: null, uriChecksum: enc("checksum") }],
+      uris: [{ uri: enc("https://bank.test"), match: null, uriChecksum: enc(checksum) }],
       fido2Credentials: [
         {
           ...all(["credentialId", "keyValue", "rpId", "rpName", "userHandle", "userName"]),

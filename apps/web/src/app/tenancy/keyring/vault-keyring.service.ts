@@ -14,8 +14,16 @@ import { UserVerificationService } from "@bitwarden/common/auth/abstractions/use
 import { AuthenticationStatus } from "@bitwarden/common/auth/enums/authentication-status";
 import { ForceSetPasswordReason } from "@bitwarden/common/auth/models/domain/force-set-password-reason";
 import { AccountCryptographicStateService } from "@bitwarden/common/key-management/account-cryptography/account-cryptographic-state.service";
+import {
+  IncompleteAccountKeysError,
+  requireV2AccountKeys,
+  requireV2UserKey,
+} from "@bitwarden/common/key-management/account-cryptography/hosted-account-keys";
+import { PrivateKeysResponseModel } from "@bitwarden/common/key-management/keys/response/private-keys.response";
 import { InternalMasterPasswordServiceAbstraction } from "@bitwarden/common/key-management/master-password/abstractions/master-password.service.abstraction";
 import { MasterPasswordUnlockData } from "@bitwarden/common/key-management/master-password/types/master-password.types";
+import { SdkClientFactory } from "@bitwarden/common/platform/abstractions/sdk/sdk-client-factory";
+import { asUuid } from "@bitwarden/common/platform/abstractions/sdk/sdk.service";
 import { Utils } from "@bitwarden/common/platform/misc/utils";
 import {
   KeyringError,
@@ -40,7 +48,8 @@ import { DialogService } from "@bitwarden/components";
 import { KeyService } from "@bitwarden/key-management";
 // eslint-disable-next-line no-restricted-imports -- the SDK's user key type, as LockComponent
 import { SymmetricCryptoKey } from "@bitwarden/legacy-crypto";
-import { EncString as SdkEncString, PureCrypto } from "@bitwarden/sdk-internal";
+import { ManagedSettingsService } from "@bitwarden/managed-settings";
+import { PasswordManagerClient, WrappedAccountCryptographicState } from "@bitwarden/sdk-internal";
 import { UnlockMethod, UnlockService } from "@bitwarden/unlock";
 
 /** sessionStorage: the public `keyring_pk` of the sign-in in flight (as Chat). */
@@ -75,6 +84,12 @@ export type VaultBinding = HandoffBinding & {
   handoff_expected: boolean;
   delivered: boolean;
   allowance: boolean;
+};
+type Opened = { kek: CryptoKey; binding: VaultBinding };
+type NewAccountKeys = {
+  userKey: Uint8Array;
+  state: WrappedAccountCryptographicState;
+  request: Record<string, unknown>;
 };
 type StoredWrap = { keyVersion: number; envelope: Uint8Array; hasMasterPassword: boolean };
 
@@ -112,6 +127,16 @@ export const NO_WRAP = "This account has no keyring wrap";
 const needsStepUp = (e: unknown) =>
   status(e) === 400 && (e as { message?: unknown }).message === STEP_UP_REQUIRED;
 
+const locked = (e: unknown): Landing => ({
+  kind: "locked",
+  code:
+    e instanceof KeyringError
+      ? e.code
+      : e instanceof IncompleteAccountKeysError
+        ? "decrypt_failed"
+        : "unavailable",
+});
+
 /** The KyIdentity step-up was refused or abandoned; nothing was written. */
 export class StepUpRequired extends Error {}
 
@@ -141,6 +166,8 @@ export class VaultKeyringService {
   private readonly unlock = inject(UnlockService);
   private readonly masterPassword = inject(InternalMasterPasswordServiceAbstraction);
   private readonly cryptoState = inject(AccountCryptographicStateService);
+  private readonly sdkClients = inject(SdkClientFactory);
+  private readonly managedSettings = inject(ManagedSettingsService);
   private readonly router = inject(Router);
   private readonly adapter = inject(XWING_ADAPTER);
   private readonly store = inject(KEYRING_STORE);
@@ -362,70 +389,125 @@ export class VaultKeyringService {
       this.firstOpen = { userId, ...opened };
       return await this.initialize(userId);
     } catch (e) {
-      return { kind: "locked", code: e instanceof KeyringError ? e.code : "unavailable" };
+      return locked(e);
     }
   }
 
-  /** §2.1 step 6: a fresh user key and RSA keypair, sealed and written once. */
+  /**
+   * §2.1 step 6: fresh V2 account keys, sealed and written once. The server writes all of them or
+   * nothing, and there is no other kind of account to fall back to.
+   */
   async initialize(userId: UserId): Promise<Landing> {
     const pending = this.firstOpen;
     if (pending?.userId !== userId) {
       return { kind: "locked", code: "binding_expired" };
     }
-    const userKey = PureCrypto.make_user_key_aes256_cbc_hmac();
-    const privateKey = PureCrypto.rsa_generate_keypair();
+    let made: NewAccountKeys;
     try {
-      const encryptedPrivateKey = PureCrypto.wrap_decapsulation_key(privateKey, userKey);
-      const envelope = await sealEnvelope(pending.kek, wrapContext(pending.binding, 1), userKey);
-      try {
-        await this.api.send(
-          "POST",
-          "/tenancy/keyring/initialize",
-          {
-            keyringUserKey: Utils.fromBufferToB64(envelope),
-            keyVersion: 1,
-            publicKey: Utils.fromBufferToB64(PureCrypto.rsa_extract_public_key(privateKey)),
-            encryptedPrivateKey,
-          },
-          userId,
-          false,
-        );
-      } catch (e) {
-        if (needsStepUp(e)) {
-          return { kind: "stepUp" };
-        }
-        if (status(e) !== 409) {
-          throw e;
-        }
-        // Another browser won the race: its envelope opens with the same subkey.
-        const stored = await this.storedWrap(userId);
-        if (stored === null) {
-          throw e;
-        }
-        this.firstOpen = null;
-        // This session signed in before the winner wrote the keys: take its private key too.
-        const keys = await this.api.send("GET", "/accounts/keys", null, userId, true);
-        if (typeof keys?.privateKey !== "string") {
-          throw e;
-        }
-        await this.cryptoState.setAccountCryptographicState(
-          { V1: { private_key: keys.privateKey as SdkEncString } },
-          userId,
-        );
-        await this.unlockWith(userId, await this.openUserKey(pending.kek, pending.binding, stored));
-        return { kind: "unlocked" };
-      }
+      made = await this.makeAccountKeys(pending);
+    } catch {
+      return { kind: "locked", code: "setup_failed" };
+    }
+    try {
+      await this.api.send("POST", "/tenancy/keyring/initialize", made.request, userId, false);
       this.firstOpen = null;
-      await this.cryptoState.setAccountCryptographicState(
-        { V1: { private_key: encryptedPrivateKey as SdkEncString } },
-        userId,
-      );
-      await this.unlockWith(userId, userKey);
+      await this.cryptoState.setAccountCryptographicState(made.state, userId);
+      await this.unlockWith(userId, made.userKey);
       return { kind: "unlocked" };
+    } catch (e) {
+      if (needsStepUp(e)) {
+        return { kind: "stepUp" };
+      }
+      if (status(e) === 409) {
+        return await this.openWinner(userId, pending).catch(locked);
+      }
+      // Any other 400 is the server's refusal of these keys.
+      return status(e) === 400 ? { kind: "locked", code: "setup_failed" } : locked(e);
+    } finally {
+      made.userKey.fill(0);
+    }
+  }
+
+  /** Another browser won the race: its envelope opens with the same subkey. */
+  private async openWinner(userId: UserId, { kek, binding }: Opened): Promise<Landing> {
+    const stored = await this.storedWrap(userId);
+    if (stored === null) {
+      throw new Error("No keyring wrap after a conflict");
+    }
+    this.firstOpen = null;
+    // This session signed in before the winner wrote the keys: take all of them.
+    const keys = await this.api.send("GET", "/accounts/keys", null, userId, true);
+    if (keys?.accountKeys == null) {
+      throw new IncompleteAccountKeysError();
+    }
+    const state = requireV2AccountKeys(
+      new PrivateKeysResponseModel(keys.accountKeys).toWrappedAccountCryptographicState(),
+    );
+    const userKey = await this.openUserKey(kek, binding, stored);
+    try {
+      // Nothing of the answer is stored before the SDK has opened all of it with this key.
+      await this.proveAccountKeys(userId, userKey, state);
+      await this.cryptoState.setAccountCryptographicState(state, userId);
+      await this.unlockWith(userId, userKey);
     } finally {
       userKey.fill(0);
-      privateKey.fill(0);
     }
+    return { kind: "unlocked" };
+  }
+
+  /** Runs `use` with an SDK client of its own, which has no token and no account. */
+  private async withOwnClient<T>(use: (client: PasswordManagerClient) => Promise<T>): Promise<T> {
+    const client = await this.sdkClients.createSdkClient(
+      { get_access_token: () => Promise.resolve(undefined) },
+      null,
+      await firstValueFrom(this.managedSettings.client$),
+    );
+    try {
+      return await use(client);
+    } finally {
+      client.free();
+    }
+  }
+
+  /** Throws unless every part of `state` belongs together and opens with `userKey`. */
+  private async proveAccountKeys(
+    userId: UserId,
+    userKey: Uint8Array,
+    state: WrappedAccountCryptographicState,
+  ): Promise<void> {
+    try {
+      await this.withOwnClient((client) =>
+        client.crypto().initialize_user_crypto({
+          userId: asUuid(userId),
+          // Neither is used with an opened key.
+          email: "",
+          kdfParams: { pBKDF2: { iterations: 600_000 } },
+          accountCryptographicState: state,
+          method: { decryptedKey: { decrypted_user_key: Utils.fromBufferToB64(userKey) } },
+        }),
+      );
+    } catch {
+      throw new IncompleteAccountKeysError();
+    }
+  }
+
+  /** The SDK makes every key. */
+  private async makeAccountKeys({ kek, binding }: Opened): Promise<NewAccountKeys> {
+    return this.withOwnClient(async (client) => {
+      const made = client.crypto().make_account_keys();
+      const userKey = requireV2UserKey(new Uint8Array(Utils.fromB64ToArray(made.userKey)));
+      const envelope = await sealEnvelope(kek, wrapContext(binding, 1), userKey);
+      return {
+        userKey,
+        state: requireV2AccountKeys(made.accountCryptographicState),
+        request: {
+          keyringUserKey: Utils.fromBufferToB64(envelope),
+          keyVersion: 1,
+          userKeyId: made.userKeyId,
+          accountKeys: JSON.parse(made.accountKeys),
+        },
+      };
+    });
   }
 
   /** D3, after the master-password unlock: seal the user key in memory and add the wrap. */
@@ -538,16 +620,9 @@ export class VaultKeyringService {
     binding: VaultBinding,
     stored: StoredWrap,
   ): Promise<Uint8Array> {
-    const userKey = await openEnvelope(
-      kek,
-      wrapContext(binding, stored.keyVersion),
-      stored.envelope,
+    return requireV2UserKey(
+      await openEnvelope(kek, wrapContext(binding, stored.keyVersion), stored.envelope),
     );
-    if (userKey.length !== 64) {
-      userKey.fill(0);
-      throw new KeyringError("decrypt_failed");
-    }
-    return userKey;
   }
 
   private async unlockWith(userId: UserId, userKey: Uint8Array): Promise<void> {
@@ -578,7 +653,7 @@ export class VaultKeyringService {
       throw new Error("Unlock your vault first");
     }
     // An owned copy: never wipe the live key buffer.
-    const copy = Utils.fromB64ToArray(userKey.keyB64);
+    const copy = requireV2UserKey(Utils.fromB64ToArray(userKey.keyB64));
     try {
       const envelope = await sealEnvelope(kek, wrapContext(binding, 1), copy);
       return { keyringUserKey: Utils.fromBufferToB64(envelope), keyVersion: 1 };

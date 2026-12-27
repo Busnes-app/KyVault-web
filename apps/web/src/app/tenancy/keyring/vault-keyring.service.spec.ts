@@ -30,6 +30,7 @@ import {
 } from "@bitwarden/common/platform/abstractions/environment.service";
 import { MessagingService } from "@bitwarden/common/platform/abstractions/messaging.service";
 import { PlatformUtilsService } from "@bitwarden/common/platform/abstractions/platform-utils.service";
+import { SdkClientFactory } from "@bitwarden/common/platform/abstractions/sdk/sdk-client-factory";
 import {
   encodeBytes,
   handoffTranscript,
@@ -44,12 +45,13 @@ import { DialogService } from "@bitwarden/components";
 import { KeyService } from "@bitwarden/key-management";
 // eslint-disable-next-line no-restricted-imports -- reading the unlocked key in the test
 import { SymmetricCryptoKey } from "@bitwarden/legacy-crypto";
-import { PureCrypto } from "@bitwarden/sdk-internal";
+import { ManagedSettingsService } from "@bitwarden/managed-settings";
+import { ManagedSettingsClient, PureCrypto } from "@bitwarden/sdk-internal";
 import { UnlockMethod, UnlockService } from "@bitwarden/unlock";
 
 import { exportOnlyFetchGate } from "../export-only";
 import { decryptRestrictedExport } from "../restricted-export";
-import { newSdkClient, restrictedExportFixture } from "../restricted-export.spec-util";
+import { newSdkClient, restrictedExportFixture, v2Account } from "../restricted-export.spec-util";
 
 import { KEYRING_ROUTE, keyringLandingGuard } from "./keyring.guards";
 import {
@@ -125,6 +127,17 @@ function deliver(binding: Record<string, unknown>, subkey: Uint8Array) {
   return { kh: encodeBytes(packet), kh_pk: "xwing:1", kh_kv: "1", kh_rv };
 }
 
+const b64 = (bytes: Uint8Array) => btoa(String.fromCharCode(...bytes));
+const newUserKey = () => v2Account().userKey;
+/** The app's SDK providers, with the real SDK. */
+const sdkProviders = () => [
+  {
+    provide: SdkClientFactory,
+    useValue: { createSdkClient: async () => newSdkClient() } satisfies SdkClientFactory,
+  },
+  { provide: ManagedSettingsService, useValue: { client$: of(new ManagedSettingsClient()) } },
+];
+
 /** KyVault-backend's keyring routes (contract §2-§6), behind the real ApiService. */
 function backend(token = jwt({ sub: userId })) {
   const state = {
@@ -139,7 +152,8 @@ function backend(token = jwt({ sub: userId })) {
     // A server without the keyring routes (e.g. the brand gallery's): Rocket's JSON 404.
     noRoutes: false,
     initialized: null as Record<string, any> | null,
-    privateKey: null as string | null,
+    accountKeys: null as Record<string, any> | null,
+    refusesKeys: false,
     calls: [] as { method: string; url: string; headers: string; body: string }[],
   };
   const tokens = mock<TokenService>();
@@ -211,14 +225,17 @@ function backend(token = jwt({ sub: userId })) {
         if (!state.allowance && !state.steppedUp) {
           return reply(state.stepUpStatus, { message: STEP_UP_REQUIRED });
         }
+        if (state.refusesKeys) {
+          return reply(400, { message: "Complete V2 account keys are required" });
+        }
         state.allowance = state.steppedUp = false;
         state.initialized = JSON.parse(body);
-        state.privateKey = state.initialized!.encryptedPrivateKey;
+        state.accountKeys = state.initialized!.accountKeys;
         state.wrap = { keyringUserKey: state.initialized!.keyringUserKey, keyVersion: 1 };
         return reply(200);
       }
       case "GET /api/accounts/keys":
-        return reply(200, { privateKey: state.privateKey });
+        return reply(200, { accountKeys: state.accountKeys });
       case "PUT /api/tenancy/keyring/wrap":
         state.wrap = { keyringUserKey: JSON.parse(body).keyringUserKey, keyVersion: 1 };
         return reply(200);
@@ -278,6 +295,7 @@ function setup(token?: string) {
       { provide: XWING_ADAPTER, useValue: pqAdapter },
       { provide: KEYRING_STORE, useValue: mem.store },
       { provide: KEYRING_ORIGIN, useValue: ORIGIN },
+      ...sdkProviders(),
     ],
   });
   const service = TestBed.inject(VaultKeyringService);
@@ -361,7 +379,7 @@ wasm("Vault keyring unlock (real X-Wing WASM, real SDK, real ApiService)", () =>
     localStorage.clear();
   });
 
-  it("test 1: a first open needs no master password and stores a 97-byte envelope bound to org, user and version", async () => {
+  it("test 1: a first open needs no master password and stores V2 keys and a 102-byte envelope bound to org, user and version", async () => {
     const t = setup();
     const subkey = crypto.getRandomValues(new Uint8Array(32));
     const { binding } = await signInThrough(t, subkey);
@@ -371,11 +389,11 @@ wasm("Vault keyring unlock (real X-Wing WASM, real SDK, real ApiService)", () =>
     const body = t.server.state.initialized!;
     expect(body.keyVersion).toBe(1);
     const envelope = Uint8Array.from(atob(body.keyringUserKey), (c) => c.charCodeAt(0));
-    expect(envelope).toHaveLength(97);
+    expect(envelope).toHaveLength(102);
     // Only the right subkey under the right org, user and version opens it.
     const kek = await crypto.subtle.importKey("raw", subkey, "HKDF", false, ["deriveKey"]);
     const userKey = await openEnvelope(kek, wrapContext(binding, 1), envelope);
-    expect(userKey).toHaveLength(64);
+    expect(userKey).toHaveLength(69);
     for (const ctx of [
       wrapContext({ ...binding, org_id: "other" }, 1),
       wrapContext({ ...binding, user_id: "other" }, 1),
@@ -391,19 +409,81 @@ wasm("Vault keyring unlock (real X-Wing WASM, real SDK, real ApiService)", () =>
       ForceSetPasswordReason.None,
       userId,
     );
-    expect(t.cryptoState.setAccountCryptographicState).toHaveBeenCalledWith(
-      { V1: { private_key: body.encryptedPrivateKey } },
-      userId,
-    );
+    // Every part of the V2 keys went to the server in one request, and nothing of a V1 account.
+    expect(Object.keys(body).sort()).toEqual([
+      "accountKeys",
+      "keyVersion",
+      "keyringUserKey",
+      "userKeyId",
+    ]);
+    expect(body.userKeyId).toMatch(/^[0-9a-f]{32}$/);
+    const { publicKeyEncryptionKeyPair, signatureKeyPair, securityState } = body.accountKeys;
+    expect(signatureKeyPair.signatureAlgorithm).toBe("mldsa44");
+    expect(securityState.securityVersion).toBe(2);
+    const state = {
+      V2: {
+        private_key: publicKeyEncryptionKeyPair.wrappedPrivateKey,
+        signed_public_key: publicKeyEncryptionKeyPair.signedPublicKey,
+        signing_key: signatureKeyPair.wrappedSigningKey,
+        security_state: securityState.securityState,
+      },
+    };
+    expect(t.cryptoState.setAccountCryptographicState).toHaveBeenCalledWith(state, userId);
     // test 7 (key chain): the private key opens under this user key, and an org key wrapped to
     // its public key opens with it.
-    const privateKey = PureCrypto.unwrap_decapsulation_key(body.encryptedPrivateKey, userKey);
+    const privateKey = PureCrypto.unwrap_decapsulation_key(state.V2.private_key, userKey);
     const orgKey = PureCrypto.make_user_key_aes256_cbc_hmac();
     const shared = PureCrypto.encapsulate_key_unsigned(
       orgKey,
-      Uint8Array.from(atob(body.publicKey), (c) => c.charCodeAt(0)),
+      Uint8Array.from(atob(publicKeyEncryptionKeyPair.publicKey), (c) => c.charCodeAt(0)),
     );
     expect(PureCrypto.decapsulate_key_unsigned(shared, privateKey)).toEqual(orgKey);
+  });
+
+  it("writes nothing and says so when the V2 keys cannot be made", async () => {
+    const t = setup();
+    jest.spyOn(TestBed.inject(SdkClientFactory), "createSdkClient").mockRejectedValue(new Error());
+    await signInThrough(t, crypto.getRandomValues(new Uint8Array(32)));
+
+    await expect(t.service.land(userId, false)).resolves.toEqual({
+      kind: "locked",
+      code: "setup_failed",
+    });
+    expect(t.server.state.calls.some((c) => c.url.endsWith("/initialize"))).toBe(false);
+    expect(t.cryptoState.setAccountCryptographicState).not.toHaveBeenCalled();
+    expect(t.unlock.unlockWithDecryptedUserKey).not.toHaveBeenCalled();
+  });
+
+  it("stays locked and sends no other kind of keys when the server refuses the V2 keys", async () => {
+    const t = setup();
+    t.server.state.refusesKeys = true;
+    await signInThrough(t, crypto.getRandomValues(new Uint8Array(32)));
+
+    await expect(t.service.land(userId, false)).resolves.toEqual({
+      kind: "locked",
+      code: "setup_failed",
+    });
+    expect(t.server.state.calls.filter((c) => c.url.endsWith("/initialize"))).toHaveLength(1);
+    expect(t.server.state.wrap).toBeNull();
+    expect(t.cryptoState.setAccountCryptographicState).not.toHaveBeenCalled();
+    expect(t.unlock.unlockWithDecryptedUserKey).not.toHaveBeenCalled();
+  });
+
+  it("refuses a V1 user key in the stored envelope", async () => {
+    const t = setup();
+    const subkey = crypto.getRandomValues(new Uint8Array(32));
+    const { binding } = await signInThrough(t, subkey);
+    const kek = await crypto.subtle.importKey("raw", subkey, "HKDF", false, ["deriveKey"]);
+    const v1 = PureCrypto.make_user_key_aes256_cbc_hmac();
+    const stored = await sealEnvelope(kek, wrapContext(binding, 1), v1);
+    t.server.state.wrap = { keyringUserKey: b64(stored), keyVersion: 1 };
+
+    await expect(t.service.land(userId, false)).resolves.toEqual({
+      kind: "locked",
+      code: "decrypt_failed",
+    });
+    expect(t.unlock.unlockWithDecryptedUserKey).not.toHaveBeenCalled();
+    expect(t.server.state.calls.some((c) => c.url.endsWith("/initialize"))).toBe(false);
   });
 
   it.each([
@@ -418,7 +498,7 @@ wasm("Vault keyring unlock (real X-Wing WASM, real SDK, real ApiService)", () =>
       t.masterPassword.forceSetPasswordReason$.mockReturnValue(of(reason));
       const { binding } = await signInThrough(t, subkey);
       const kek = await crypto.subtle.importKey("raw", subkey, "HKDF", false, ["deriveKey"]);
-      const userKey = PureCrypto.make_user_key_aes256_cbc_hmac();
+      const userKey = newUserKey();
       const env = await sealEnvelope(kek, wrapContext(binding, 1), userKey);
       t.server.state.wrap = { keyringUserKey: btoa(String.fromCharCode(...env)), keyVersion: 1 };
 
@@ -476,6 +556,7 @@ wasm("Vault keyring unlock (real X-Wing WASM, real SDK, real ApiService)", () =>
           { provide: XWING_ADAPTER, useValue: pqAdapter },
           { provide: KEYRING_STORE, useValue: mem.store },
           { provide: KEYRING_ORIGIN, useValue: ORIGIN },
+          ...sdkProviders(),
           provideRouter([
             { path: "vault", component: BlankComponent, canActivate: [authGuard] },
             {
@@ -492,11 +573,7 @@ wasm("Vault keyring unlock (real X-Wing WASM, real SDK, real ApiService)", () =>
       const subkey = crypto.getRandomValues(new Uint8Array(32));
       const { binding } = await signInThrough({ service, server, mem } as never, subkey);
       const kek = await crypto.subtle.importKey("raw", subkey, "HKDF", false, ["deriveKey"]);
-      const env = await sealEnvelope(
-        kek,
-        wrapContext(binding, 1),
-        PureCrypto.make_user_key_aes256_cbc_hmac(),
-      );
+      const env = await sealEnvelope(kek, wrapContext(binding, 1), newUserKey());
       server.state.wrap = { keyringUserKey: btoa(String.fromCharCode(...env)), keyVersion: 1 };
 
       await expect(service.land(userId, false)).resolves.toEqual({ kind: "unlocked" });
@@ -626,7 +703,7 @@ wasm("Vault keyring unlock (real X-Wing WASM, real SDK, real ApiService)", () =>
       ["deriveKey"],
     );
     const { binding } = await signInThrough(t, crypto.getRandomValues(new Uint8Array(32)));
-    const stored = await sealEnvelope(kek, wrapContext(binding, 1), new Uint8Array(64));
+    const stored = await sealEnvelope(kek, wrapContext(binding, 1), new Uint8Array(69));
     t.server.state.wrap = { keyringUserKey: btoa(String.fromCharCode(...stored)), keyVersion: 1 };
     const before = t.server.state.wrap;
 
@@ -662,37 +739,109 @@ wasm("Vault keyring unlock (real X-Wing WASM, real SDK, real ApiService)", () =>
     await expect(t.service.initialize(userId)).resolves.toEqual({ kind: "unlocked" });
   });
 
-  it("a race lost with 409 unlocks with the winner's envelope and the winner's private key", async () => {
+  /** The other browser initialises between our GET and our POST. */
+  async function loseRace(winnerKey: Uint8Array, accountKeys: Record<string, any> | null) {
     const subkey = crypto.getRandomValues(new Uint8Array(32));
     const t = setup();
     const { binding } = await signInThrough(t, subkey);
     const kek = await crypto.subtle.importKey("raw", subkey, "HKDF", false, ["deriveKey"]);
-    const winner = PureCrypto.make_user_key_aes256_cbc_hmac();
-    const env = await sealEnvelope(kek, wrapContext(binding, 1), winner);
-    const winnerPrivate = PureCrypto.rsa_generate_keypair();
-    const winnerWrapped = PureCrypto.wrap_decapsulation_key(winnerPrivate, winner);
-    // The other browser initialised between our GET and our POST.
+    const env = await sealEnvelope(kek, wrapContext(binding, 1), winnerKey);
     const send = t.server.api.nativeFetch as jest.Mock;
     const real = send.getMockImplementation()!;
     send.mockImplementation(async (r: Request) => {
       if (r.url.endsWith("/initialize")) {
-        t.server.state.wrap = { keyringUserKey: btoa(String.fromCharCode(...env)), keyVersion: 1 };
-        t.server.state.privateKey = winnerWrapped;
+        t.server.state.wrap = { keyringUserKey: b64(env), keyVersion: 1 };
+        t.server.state.accountKeys = accountKeys;
       }
       return real(r);
     });
-    await expect(t.service.land(userId, false)).resolves.toEqual({ kind: "unlocked" });
-    expect(Uint8Array.from(t.unlocked.key!.toEncoded())).toEqual(winner);
-    // The loser's session now holds the winner's private key, and its unlocked key opens it.
-    const installed = t.cryptoState.setAccountCryptographicState.mock.calls.at(-1)!;
-    expect(installed[1]).toBe(userId);
-    const wrapped = (installed[0] as { V1: { private_key: string } }).V1.private_key;
-    expect(wrapped).toBe(winnerWrapped);
-    expect(
-      Uint8Array.from(
-        PureCrypto.unwrap_decapsulation_key(wrapped, Uint8Array.from(t.unlocked.key!.toEncoded())),
-      ),
-    ).toEqual(Uint8Array.from(winnerPrivate));
+    return { t, landing: await t.service.land(userId, false) };
+  }
+
+  it("a race lost with 409 unlocks with the winner's envelope and all of the winner's keys", async () => {
+    const winner = v2Account();
+    const { t, landing } = await loseRace(winner.userKey, winner.accountKeys);
+    expect(landing).toEqual({ kind: "unlocked" });
+    expect(Uint8Array.from(t.unlocked.key!.toEncoded())).toEqual(winner.userKey);
+    // The loser made keys of its own, but the session holds only the winner's.
+    expect(t.cryptoState.setAccountCryptographicState.mock.calls).toEqual([[winner.state, userId]]);
+  });
+
+  it.each([
+    ["no account keys", () => null],
+    [
+      "only V1 keys",
+      (keys: Record<string, any>) => ({ ...keys, signatureKeyPair: null, securityState: null }),
+    ],
+    ["no security state", (keys: Record<string, any>) => ({ ...keys, securityState: null })],
+    [
+      "no signed public key",
+      (keys: Record<string, any>) => ({
+        ...keys,
+        publicKeyEncryptionKeyPair: { ...keys.publicKeyEncryptionKeyPair, signedPublicKey: null },
+      }),
+    ],
+  ])("a race lost with 409 stays locked when the answer has %s", async (_, change) => {
+    const winner = v2Account();
+    const { t, landing } = await loseRace(winner.userKey, change(winner.accountKeys));
+    expect(landing).toMatchObject({ kind: "locked" });
+    expect(t.cryptoState.setAccountCryptographicState).not.toHaveBeenCalled();
+    expect(t.unlock.unlockWithDecryptedUserKey).not.toHaveBeenCalled();
+  });
+
+  // The mock below never fails: what refuses these is the SDK, before anything is stored.
+  it.each<[string, (keys: Record<string, any>, other: Record<string, any>) => object]>([
+    ["every part", (_, other) => other],
+    [
+      "the signing key",
+      (keys, other) => ({
+        ...keys,
+        signatureKeyPair: {
+          ...keys.signatureKeyPair,
+          wrappedSigningKey: other.signatureKeyPair.wrappedSigningKey,
+        },
+      }),
+    ],
+    [
+      "the signed public key",
+      (keys, other) => ({
+        ...keys,
+        publicKeyEncryptionKeyPair: {
+          ...keys.publicKeyEncryptionKeyPair,
+          signedPublicKey: other.publicKeyEncryptionKeyPair.signedPublicKey,
+        },
+      }),
+    ],
+    [
+      "the private key",
+      (keys, other) => ({
+        ...keys,
+        publicKeyEncryptionKeyPair: {
+          ...keys.publicKeyEncryptionKeyPair,
+          wrappedPrivateKey: other.publicKeyEncryptionKeyPair.wrappedPrivateKey,
+        },
+      }),
+    ],
+    ["the security state", (keys, other) => ({ ...keys, securityState: other.securityState })],
+  ])("a race lost with 409 stores nothing when %s is another account's", async (_, change) => {
+    const winner = v2Account();
+    const { t, landing } = await loseRace(
+      winner.userKey,
+      change(winner.accountKeys, v2Account().accountKeys),
+    );
+    expect(landing).toEqual({ kind: "locked", code: "decrypt_failed" });
+    expect(t.cryptoState.setAccountCryptographicState).not.toHaveBeenCalled();
+    expect(t.unlock.unlockWithDecryptedUserKey).not.toHaveBeenCalled();
+  });
+
+  it("a race lost with 409 stays locked when the winner's envelope holds a V1 user key", async () => {
+    const { t, landing } = await loseRace(
+      PureCrypto.make_user_key_aes256_cbc_hmac(),
+      v2Account().accountKeys,
+    );
+    expect(landing).toEqual({ kind: "locked", code: "decrypt_failed" });
+    expect(t.cryptoState.setAccountCryptographicState).not.toHaveBeenCalled();
+    expect(t.unlock.unlockWithDecryptedUserKey).not.toHaveBeenCalled();
   });
 
   it("test 12: a lock clears the cached KEK, and the lock screen's unlock is a fresh sign-in", async () => {
@@ -728,7 +877,7 @@ wasm("Vault keyring unlock (real X-Wing WASM, real SDK, real ApiService)", () =>
     expect(t.service.pendingOptIn()).toBe(false);
     expect(t.service.hasOptIn(userId)).toBe(true);
 
-    const userKey = PureCrypto.make_user_key_aes256_cbc_hmac();
+    const userKey = newUserKey();
     t.keys.userKey$.mockReturnValue(of(new SymmetricCryptoKey(userKey) as never));
     await expect(t.service.finishOptIn(userId, "mp-hash")).resolves.toBe(true);
     const put = t.server.state.calls.find((c) => c.method === "PUT")!;
@@ -819,7 +968,7 @@ wasm("Vault keyring unlock (real X-Wing WASM, real SDK, real ApiService)", () =>
       // KyIdentity may send either delivered=false or delivered=true for export-only handoffs:
       // only fragment + binding count, and allowance stays false.
       const { binding } = await signInThrough(t, subkey, { allowance: false, delivered });
-      const data = restrictedExportFixture();
+      const data = restrictedExportFixture(v2Account());
       const kek = await crypto.subtle.importKey("raw", subkey, "HKDF", false, ["deriveKey"]);
       // The fixture's user key, as the account's keyring wrap.
       const userKey = (await import("../restricted-export")).unlockRestrictedExport(

@@ -7,6 +7,7 @@ import { InputPasswordFlow } from "@bitwarden/auth/angular";
 import { UserDecryptionOptionsServiceAbstraction } from "@bitwarden/auth/common";
 import { AccountService } from "@bitwarden/common/auth/abstractions/account.service";
 import { getUserId } from "@bitwarden/common/auth/services/account.service";
+import { KY_BRAND } from "@bitwarden/common/platform/theming/ky-brand";
 import { CalloutModule } from "@bitwarden/components";
 import { I18nPipe } from "@bitwarden/ui-common";
 
@@ -20,7 +21,11 @@ import { WebauthnLoginSettingsModule } from "../../webauthn-login-settings";
   imports: [CalloutModule, ChangePasswordComponent, I18nPipe, WebauthnLoginSettingsModule],
 })
 export class PasswordSettingsComponent implements OnInit {
-  inputPasswordFlow = InputPasswordFlow.ChangePasswordWithOptionalUserKeyRotation;
+  // The hosted server has no key rotation for V2 accounts, so the hosted build doesn't offer it.
+  inputPasswordFlow: InputPasswordFlow =
+    KY_BRAND.id === "krotri"
+      ? InputPasswordFlow.ChangePassword
+      : InputPasswordFlow.ChangePasswordWithOptionalUserKeyRotation;
   changePasswordFeatureFlag = false;
 
   constructor(

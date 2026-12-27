@@ -37,6 +37,10 @@ import {
 import { ApiService } from "../../../abstractions/api.service";
 import { AccountInfo, AccountService } from "../../../auth/abstractions/account.service";
 import { AccountCryptographicStateService } from "../../../key-management/account-cryptography/account-cryptographic-state.service";
+import {
+  hostedUpgradeToken,
+  requireHostedAccountKeys,
+} from "../../../key-management/account-cryptography/hosted-account-keys";
 import { JsWasmStateBridge } from "../../../key-management/state-bridge";
 import { V2UpgradeTokenStateService } from "../../../key-management/upgrade-token/abstractions/v2-upgrade-token-state.service.abstraction";
 import { OrganizationId, UserId } from "../../../types/guid";
@@ -314,8 +318,8 @@ export class DefaultSdkService implements SdkService {
       email: account.email,
       method: { clientManagedState: {} },
       kdfParams: kdf,
-      accountCryptographicState: accountCryptographicState,
-      upgradeToken: v2UpgradeToken ?? undefined,
+      accountCryptographicState: requireHostedAccountKeys(accountCryptographicState),
+      upgradeToken: hostedUpgradeToken(v2UpgradeToken ?? undefined),
     });
     userCryptoMeasurement.finish();
 
