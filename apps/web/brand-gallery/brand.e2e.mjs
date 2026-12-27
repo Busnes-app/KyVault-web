@@ -102,11 +102,10 @@ async function checkIllustration(page, scheme) {
   await expect(outline).toHaveCSS("fill", `rgb(${rgbOf(theme[scheme]).join(", ")})`);
 }
 
-const codeNotice = `Code not verified: you're trusting ${own.suite}'s server for this page.`;
 const licence = `© ${new Date().getFullYear()} · GPL-3.0 License`;
 
 // Every page's legal footer (owner, 21 Dec 2026): EULA · Privacy Policy (Krotri), the operator
-// line, then the hosted "Code not verified" notice; no licence, copyright or rule above it.
+// line; no licence, copyright or rule above it.
 async function checkLegalFooter(page) {
   const footer = page.locator("ky-legal-footer .ky-legal-footer");
   await expect(footer).toHaveCount(1);
@@ -114,16 +113,11 @@ async function checkLegalFooter(page) {
   const parts = await footer.evaluate((el) =>
     [...el.children].map((child) => [...child.classList].find((c) => c.startsWith("ky-"))),
   );
-  expect(parts).toEqual(
-    krotri ? ["ky-legal-links", "ky-legal-line", "ky-code-notice"] : ["ky-legal-line"],
-  );
+  expect(parts).toEqual(krotri ? ["ky-legal-links", "ky-legal-line"] : ["ky-legal-line"]);
   await expect(footer.locator(".ky-legal-line")).toHaveText(own.strings.operatorLine);
   if (krotri) {
     await expect(footer.locator(".ky-legal-links a")).toHaveText(["EULA", "Privacy Policy"]);
-    await expect(footer.locator(".ky-code-notice")).toHaveText(codeNotice);
-    await expect(footer.locator(".ky-code-notice")).toBeVisible();
   }
-  await expect(page.locator(".ky-code-notice")).toHaveCount(krotri ? 1 : 0);
   expect(await footer.textContent()).not.toMatch(/©|License|GPL/);
   // ky-ui's size and spacing; no divider rule above the footer.
   const style = await footer.evaluate((el) => {
@@ -266,6 +260,14 @@ for (const scheme of ["light", "dark"]) {
       );
       expect(unpainted).toEqual([]);
       await shot(page, `${label}-appearance`);
+
+      // What a browser user trusts is said here, with the encryption settings, and on no page else.
+      await page.goto("/#/settings/security/security-keys");
+      await expect(page.getByTestId("ky-trust-text")).toContainText(
+        `you trust ${krotri ? "Krotri's" : "this"} server`,
+      );
+      await checkBrand(page, scheme);
+      await shot(page, `${label}-keys`);
 
       await page.goto("/#/reports");
       await expect(page.getByRole("heading", { name: "Reports", level: 1 })).toBeVisible();

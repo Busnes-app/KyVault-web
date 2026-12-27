@@ -4,9 +4,8 @@ import { KY_BRAND } from "@bitwarden/common/platform/theming/ky-brand";
 
 /**
  * The suite's legal footer (ky-ui `.ky-legal-footer`, owner 21 Dec 2026): the EULA · Privacy Policy
- * row (Krotri only), then the operator line, then, in the hosted Krotri build, the "Code not
- * verified" notice. No licence or copyright here: the signed-in shell's licence line is in the
- * sidebar (`ky-sidebar-footer`).
+ * row (Krotri only), then the operator line. No licence or copyright here: the signed-in shell's
+ * licence line is in the sidebar (`ky-sidebar-footer`).
  */
 @Component({
   selector: "ky-legal-footer",
@@ -22,9 +21,6 @@ import { KY_BRAND } from "@bitwarden/common/platform/theming/ky-brand";
         </div>
       }
       <p class="ky-legal-line">{{ brand.operatorLine }}</p>
-      @if (brand.codeNotice; as notice) {
-        <p class="ky-code-notice" role="note">{{ notice }}</p>
-      }
     </div>
   `,
 })

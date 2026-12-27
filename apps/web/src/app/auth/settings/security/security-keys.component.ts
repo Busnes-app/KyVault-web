@@ -3,6 +3,7 @@ import { firstValueFrom, map } from "rxjs";
 
 import { ApiService } from "@bitwarden/common/abstractions/api.service";
 import { AccountService } from "@bitwarden/common/auth/abstractions/account.service";
+import { KY_BRAND } from "@bitwarden/common/platform/theming/ky-brand";
 import { DialogService } from "@bitwarden/components";
 
 import { ChangeKdfModule } from "../../../key-management/change-kdf/change-kdf.module";
@@ -25,6 +26,7 @@ export class SecurityKeysComponent {
   private readonly dialogService = inject(DialogService);
   private readonly securityKeysComponentService = inject(SecurityKeysComponentService);
 
+  protected readonly trustText = KY_BRAND.trustText;
   protected readonly showChangeKdf$ = this.securityKeysComponentService.showChangeKdf$;
   protected readonly showKeyRotation$ = this.securityKeysComponentService.showKeyRotation$;
 

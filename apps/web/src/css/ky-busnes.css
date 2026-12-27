@@ -807,7 +807,7 @@ app-report-card .tw-bg-background-alt2 {
 }
 
 /* ---------- Legal footer (ky-ui shell.css .ky-legal-footer, owner 21 Dec 2026) ----------
-   EULA · Privacy Policy, then the operator line, then (hosted Krotri) the code notice. Same size,
+   EULA · Privacy Policy, then the operator line. Same size,
    spacing and "·" divider as ky-ui; no rule above it and no licence in it. */
 .ky-legal-footer {
   box-sizing: border-box;
@@ -1243,26 +1243,4 @@ ky-content-footer {
   --ink-strong: light-dark(#1b1e2b, #eff1f7);
   --ink-muted: light-dark(#555968, #bac0d0);
   background: light-dark(#f3f4f7, #1e212b);
-}
-
-/* "Code not verified" notice under the operator line on every hosted Krotri page: the suite's
-   shared box (ky-code-notice in every hosted Krotri app), from the palette tokens so it follows
-   the theme. */
-.ky-code-notice {
-  box-sizing: border-box;
-  width: 100%;
-  margin: var(--ky-space-2) 0 0;
-  padding: 0.75rem 1rem;
-  border: 1px solid rgb(var(--color-primary-600) / 0.3);
-  border-radius: 6px;
-  background: rgb(var(--color-primary-100));
-  color: rgb(var(--color-text-muted));
-  font-size: 0.8125rem;
-  line-height: 1.5;
-  text-align: center;
-}
-@media (forced-colors: active) {
-  .ky-code-notice {
-    border-color: CanvasText;
-  }
 }
