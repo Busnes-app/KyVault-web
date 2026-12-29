@@ -9,6 +9,9 @@ export const HOSTED_SIGN_IN_ROUTE = "vault-setup";
 export const RETRY_MS = 3_000;
 export const WAIT_MS = 3 * 60_000;
 
+/** Marks a tab whose sign-in was given up while its request was on its way. */
+const LEFT_KEY = "ky-hosted-sign-in-left";
+
 export type HostedSignInNotice = "waiting" | "late" | "unverified";
 
 /**
@@ -33,7 +36,8 @@ export class HostedSignInService {
     for (;;) {
       turn.asking = true;
       try {
-        return await attempt();
+        const result = await attempt();
+        return this.turn === turn ? result : undefined;
       } catch (error) {
         const reason = error instanceof ErrorResponse ? error.kyError : undefined;
         if (reason === "email_not_verified") {
@@ -64,13 +68,15 @@ export class HostedSignInService {
 
   /**
    * The page is gone. An answer that is still on its way would sign the person in after they left,
-   * because the login strategy stores the session before it returns. Loading the app anew drops it.
+   * because the login strategy stores the session before it returns. Loading the app anew ends the
+   * request, and `dropLeftSignIn` removes what the strategy had stored until then.
    */
   leave(): void {
     const asking = this.turn?.asking;
     this.turn = null;
     this.current.set(null);
     if (asking) {
+      this.window.sessionStorage.setItem(LEFT_KEY, "1");
       this.window.location.reload();
     }
   }
@@ -78,6 +84,16 @@ export class HostedSignInService {
   private async show(notice: HostedSignInNotice): Promise<void> {
     this.current.set(notice);
     await this.router.navigate(["/" + HOSTED_SIGN_IN_ROUTE], { replaceUrl: true });
+  }
+}
+
+/**
+ * Runs before the app starts. On web the account and its tokens are in this tab's session storage
+ * or in memory. It is emptied here and not in `leave`, as the old page can write until it is gone.
+ */
+export function dropLeftSignIn(storage: Storage): void {
+  if (storage.getItem(LEFT_KEY) !== null) {
+    storage.clear();
   }
 }
 

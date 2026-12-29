@@ -11,6 +11,7 @@ import {
   HostedSignInService,
   RETRY_MS,
   WAIT_MS,
+  dropLeftSignIn,
   hostedSignInGuard,
 } from "./hosted-sign-in.service";
 
@@ -34,9 +35,10 @@ describe("HostedSignInService", () => {
   beforeEach(() => {
     jest.useFakeTimers();
     reload.mockClear();
+    sessionStorage.clear();
     TestBed.configureTestingModule({
       providers: [
-        { provide: WINDOW, useValue: { location: { reload } } },
+        { provide: WINDOW, useValue: { location: { reload }, sessionStorage } },
         provideRouter([
           {
             path: HOSTED_SIGN_IN_ROUTE,
@@ -113,6 +115,42 @@ describe("HostedSignInService", () => {
     expect(reload).not.toHaveBeenCalled();
     service.leave();
     expect(reload).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps nothing of a session that was being stored when the page was left", async () => {
+    let store = () => {};
+    const stored = new Promise<void>((resolve) => (store = resolve));
+    const attempt = jest
+      .fn()
+      .mockRejectedValueOnce(refusal(403, "org_not_ready"))
+      .mockImplementation(async () => {
+        sessionStorage.setItem("account", "first");
+        await stored;
+        sessionStorage.setItem("token", "first");
+        return signedIn;
+      });
+    const result = service.logIn(attempt);
+    await jest.advanceTimersByTimeAsync(RETRY_MS);
+    service.leave();
+    // The old page still writes until the new one takes its place.
+    store();
+    await expect(result).resolves.toBeUndefined();
+    expect(sessionStorage.getItem("token")).toBe("first");
+    dropLeftSignIn(sessionStorage);
+    expect(sessionStorage.length).toBe(0);
+
+    // The next sign-in in the new page stays, also over a further start.
+    sessionStorage.setItem("account", "second");
+    dropLeftSignIn(sessionStorage);
+    expect(sessionStorage.getItem("account")).toBe("second");
+  });
+
+  it("keeps the session when the page goes because the sign-in worked", async () => {
+    await service.logIn(jest.fn().mockResolvedValue(signedIn));
+    sessionStorage.setItem("account", "first");
+    service.leave();
+    dropLeftSignIn(sessionStorage);
+    expect(sessionStorage.getItem("account")).toBe("first");
   });
 
   it("does not load the app anew once the sign-in has worked or was refused", async () => {
