@@ -4,17 +4,16 @@ import { CommonModule } from "@angular/common";
 import { Component, computed, inject, OnInit, Signal } from "@angular/core";
 import { toSignal } from "@angular/core/rxjs-interop";
 import { RouterModule } from "@angular/router";
-import { combineLatest, map, Observable, of, switchMap } from "rxjs";
+import { combineLatest, map, Observable, switchMap } from "rxjs";
 
 import { PasswordManagerLogo } from "@bitwarden/assets/svg";
-import { UserDecryptionOptionsServiceAbstraction } from "@bitwarden/auth/common";
 import {
   canAccessEmergencyAccess,
   singleOrganizationPolicyApplies$,
 } from "@bitwarden/common/admin-console/abstractions/organization/organization.service.abstraction";
 import { PolicyService } from "@bitwarden/common/admin-console/abstractions/policy/policy.service.abstraction";
 import { AccountService } from "@bitwarden/common/auth/abstractions/account.service";
-import { getOptionalUserId, getUserId } from "@bitwarden/common/auth/services/account.service";
+import { getUserId } from "@bitwarden/common/auth/services/account.service";
 import { FeatureFlag } from "@bitwarden/common/enums/feature-flag.enum";
 import { ConfigService } from "@bitwarden/common/platform/abstractions/config/config.service";
 import { SyncService } from "@bitwarden/common/platform/sync";
@@ -31,6 +30,7 @@ import {
 import { PremiumSubscriptionRoutingService } from "@bitwarden/web-vault/app/billing/individual/services/premium-subscription-routing.service";
 
 import { PamUserNavSlotComponent } from "../pam/user-nav-slot/pam-user-nav-slot.component";
+import { kitAvailable$ } from "../tenancy/kit-available";
 import { TenancyService, tenancyAllows } from "../tenancy/tenancy.service";
 
 import { WebLayoutModule } from "./web-layout.module";
@@ -63,18 +63,9 @@ export class UserLayoutComponent implements OnInit {
   protected subscriptionRoute$: Observable<string | null>;
 
   protected readonly tenancy = inject(TenancyService);
-  /** D7: Krotri hides the Personal Recovery Kit from keyring-only accounts (no master password). */
-  protected readonly kitAvailable = toSignal(
-    KY_BRAND.id === "krotri"
-      ? ((decryption: UserDecryptionOptionsServiceAbstraction) =>
-          inject(AccountService).activeAccount$.pipe(
-            getOptionalUserId,
-            // Signing out ends the account while this layout is still on screen.
-            switchMap((id) => (id == null ? of(false) : decryption.hasMasterPasswordById$(id))),
-          ))(inject(UserDecryptionOptionsServiceAbstraction))
-      : of(true),
-    { initialValue: KY_BRAND.id !== "krotri" },
-  );
+  protected readonly kitAvailable = toSignal(kitAvailable$(), {
+    initialValue: KY_BRAND.id !== "krotri",
+  });
 
   protected readonly coachmarkService = inject(CoachmarkService);
   protected readonly sideNavService = inject(SideNavService);

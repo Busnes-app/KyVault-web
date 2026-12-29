@@ -460,8 +460,12 @@ export class SsoComponent implements OnInit {
         orgSsoIdentifier,
         this.email ?? undefined,
       );
-      this.formPromise = this.loginStrategyService.logIn(credentials);
-      const authResult = await this.formPromise;
+      const attempt = () => this.loginStrategyService.logIn(credentials);
+      const hosted = this.ssoComponentService.hostedLogIn?.(attempt);
+      const authResult = await (hosted ?? (this.formPromise = attempt()));
+      if (authResult === undefined) {
+        return;
+      }
       if (authResult.requiresTwoFactor) {
         return await this.handleTwoFactorRequired(orgSsoIdentifier);
       }
