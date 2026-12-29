@@ -1,3 +1,4 @@
+import { AuthResult } from "@bitwarden/common/auth/models/domain/auth-result";
 import { ClientType } from "@bitwarden/common/enums";
 
 export type SsoClientType =
@@ -24,4 +25,10 @@ export abstract class SsoComponentService {
    * returns the checked KyIdentity URL to navigate to.
    */
   keyringAuthorizeUrl?(authorizeUrl: string): Promise<string>;
+
+  /**
+   * Hosted Krotri web vault: runs the token request, again while the organisation is still on its
+   * way. `undefined` means a page of its own has told the person why they are not signed in.
+   */
+  hostedLogIn?(attempt: () => Promise<AuthResult>): Promise<AuthResult | undefined>;
 }

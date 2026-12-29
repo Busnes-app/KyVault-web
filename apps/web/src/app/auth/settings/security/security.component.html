@@ -21,7 +21,7 @@
       <bit-tab-link route="keyring">Krotri Account unlock</bit-tab-link>
     }
     <!-- D7: a keyring-only account has no kit; its KYR1 Emergency Kit replaces it. -->
-    @if (tenancy.state().kind === "ready" && (!krotri || showChangePassword)) {
+    @if (tenancy.state().kind === "ready" && kitAvailable()) {
       <bit-tab-link route="personal-recovery">Personal Recovery Kit</bit-tab-link>
     }
   </bit-tab-nav-bar>

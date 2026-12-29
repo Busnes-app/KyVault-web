@@ -1,0 +1,78 @@
+import { Injectable, inject, signal } from "@angular/core";
+import { CanActivateFn, Router } from "@angular/router";
+
+import { AuthResult } from "@bitwarden/common/auth/models/domain/auth-result";
+import { ErrorResponse } from "@bitwarden/common/models/response/error.response";
+
+export const HOSTED_SIGN_IN_ROUTE = "vault-setup";
+export const RETRY_MS = 3_000;
+export const WAIT_MS = 3 * 60_000;
+
+export type HostedSignInNotice = "waiting" | "late" | "unverified";
+
+/**
+ * The first sign-in of a new person can be faster than their organisation, which reaches Vault a
+ * little later. The server says so (`org_not_ready`) and keeps the sign-in open, so the same token
+ * request is sent again until it works. Every other refusal is the caller's, as without this.
+ */
+@Injectable({ providedIn: "root" })
+export class HostedSignInService {
+  private readonly router = inject(Router);
+  private readonly current = signal<HostedSignInNotice | null>(null);
+  readonly notice = this.current.asReadonly();
+
+  async logIn(attempt: () => Promise<AuthResult>): Promise<AuthResult | undefined> {
+    const until = Date.now() + WAIT_MS;
+    let waiting = false;
+    for (;;) {
+      try {
+        return await attempt();
+      } catch (error) {
+        const reason = error instanceof ErrorResponse ? error.kyError : undefined;
+        if (reason === "email_not_verified") {
+          await this.show("unverified");
+          return undefined;
+        }
+        if (reason !== "org_not_ready" && !(waiting && passing(error))) {
+          throw error;
+        }
+      }
+      if (!waiting) {
+        waiting = true;
+        await this.show("waiting");
+      }
+      await new Promise((resolve) => setTimeout(resolve, RETRY_MS));
+      // Whoever left the page has given up this sign-in.
+      if (this.current() !== "waiting") {
+        return undefined;
+      }
+      if (Date.now() >= until) {
+        this.current.set("late");
+        return undefined;
+      }
+    }
+  }
+
+  /** The page is gone. */
+  leave(): void {
+    this.current.set(null);
+  }
+
+  private async show(notice: HostedSignInNotice): Promise<void> {
+    this.current.set(notice);
+    await this.router.navigate(["/" + HOSTED_SIGN_IN_ROUTE], { replaceUrl: true });
+  }
+}
+
+/** A busy server or a lost connection does not end a wait that has begun. */
+function passing(error: unknown): boolean {
+  return error instanceof ErrorResponse
+    ? error.statusCode === 429 || error.statusCode >= 500
+    : error instanceof TypeError;
+}
+
+/** The page has something to say only during such a sign-in; a reload starts a new one. */
+export const hostedSignInGuard: CanActivateFn = () => {
+  const router = inject(Router);
+  return inject(HostedSignInService).notice() !== null || router.createUrlTree(["/login"]);
+};

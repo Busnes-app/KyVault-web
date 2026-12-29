@@ -12,6 +12,7 @@ import { BreadcrumbsModule } from "@bitwarden/components";
 
 import { HeaderModule } from "../../../layouts/header/header.module";
 import { SharedModule } from "../../../shared";
+import { kitAvailable$ } from "../../../tenancy/kit-available";
 import { TenancyService } from "../../../tenancy/tenancy.service";
 
 // FIXME(https://bitwarden.atlassian.net/browse/CL-764): Migrate to OnPush
@@ -23,6 +24,7 @@ import { TenancyService } from "../../../tenancy/tenancy.service";
 export class SecurityComponent implements OnInit {
   protected readonly tenancy = inject(TenancyService);
   protected readonly krotri = KY_BRAND.id === "krotri";
+  protected readonly kitAvailable = toSignal(kitAvailable$(), { initialValue: !this.krotri });
 
   showChangePassword = true;
   changePasswordRoute = "password";

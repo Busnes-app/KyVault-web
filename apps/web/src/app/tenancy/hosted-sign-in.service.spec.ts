@@ -1,0 +1,154 @@
+import { ChangeDetectionStrategy, Component } from "@angular/core";
+import { TestBed } from "@angular/core/testing";
+import { Router, provideRouter } from "@angular/router";
+
+import { AuthResult } from "@bitwarden/common/auth/models/domain/auth-result";
+import { ErrorResponse } from "@bitwarden/common/models/response/error.response";
+
+import {
+  HOSTED_SIGN_IN_ROUTE,
+  HostedSignInService,
+  RETRY_MS,
+  WAIT_MS,
+  hostedSignInGuard,
+} from "./hosted-sign-in.service";
+
+@Component({ template: "", changeDetection: ChangeDetectionStrategy.OnPush })
+class BlankComponent {}
+
+/** The server's body for a refused sign-in, as `ErrorResponse` gets it from the token request. */
+const refusal = (status: number, ky_error?: string) =>
+  new ErrorResponse(
+    { error: "", error_description: "", ErrorModel: { Message: "No." }, ky_error },
+    status,
+    true,
+  );
+const signedIn = new AuthResult();
+
+describe("HostedSignInService", () => {
+  let service: HostedSignInService;
+  let router: Router;
+
+  beforeEach(() => {
+    jest.useFakeTimers();
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter([
+          {
+            path: HOSTED_SIGN_IN_ROUTE,
+            canActivate: [hostedSignInGuard],
+            component: BlankComponent,
+          },
+          { path: "**", component: BlankComponent },
+        ]),
+      ],
+    });
+    service = TestBed.inject(HostedSignInService);
+    router = TestBed.inject(Router);
+  });
+
+  afterEach(() => jest.useRealTimers());
+
+  it("asks once and shows nothing when the sign-in works", async () => {
+    const attempt = jest.fn().mockResolvedValue(signedIn);
+    await expect(service.logIn(attempt)).resolves.toBe(signedIn);
+    expect(attempt).toHaveBeenCalledTimes(1);
+    expect(service.notice()).toBeNull();
+    expect(router.url).toBe("/");
+  });
+
+  it("waits for the organisation on its page and goes on by itself", async () => {
+    const attempt = jest
+      .fn()
+      .mockRejectedValueOnce(refusal(403, "org_not_ready"))
+      .mockRejectedValueOnce(refusal(403, "org_not_ready"))
+      .mockResolvedValue(signedIn);
+    const result = service.logIn(attempt);
+    await jest.advanceTimersByTimeAsync(RETRY_MS - 1);
+    expect(attempt).toHaveBeenCalledTimes(1);
+    expect(service.notice()).toBe("waiting");
+    expect(router.url).toBe("/" + HOSTED_SIGN_IN_ROUTE);
+    await jest.advanceTimersByTimeAsync(RETRY_MS + 1);
+    await expect(result).resolves.toBe(signedIn);
+    expect(attempt).toHaveBeenCalledTimes(3);
+  });
+
+  it("stops after three minutes and offers to try again", async () => {
+    const attempt = jest.fn().mockRejectedValue(refusal(403, "org_not_ready"));
+    const result = service.logIn(attempt);
+    await jest.advanceTimersByTimeAsync(WAIT_MS - 1);
+    expect(service.notice()).toBe("waiting");
+    await jest.advanceTimersByTimeAsync(1);
+    await expect(result).resolves.toBeUndefined();
+    expect(service.notice()).toBe("late");
+    const asked = attempt.mock.calls.length;
+    await jest.advanceTimersByTimeAsync(WAIT_MS);
+    expect(attempt).toHaveBeenCalledTimes(asked);
+  });
+
+  it("stops when the person leaves the page", async () => {
+    const attempt = jest.fn().mockRejectedValue(refusal(403, "org_not_ready"));
+    const result = service.logIn(attempt);
+    await jest.advanceTimersByTimeAsync(1);
+    service.leave();
+    await jest.advanceTimersByTimeAsync(RETRY_MS);
+    await expect(result).resolves.toBeUndefined();
+    expect(attempt).toHaveBeenCalledTimes(1);
+    expect(service.notice()).toBeNull();
+  });
+
+  it("names an unconfirmed address and does not ask again", async () => {
+    const attempt = jest.fn().mockRejectedValue(refusal(400, "email_not_verified"));
+    await expect(service.logIn(attempt)).resolves.toBeUndefined();
+    expect(service.notice()).toBe("unverified");
+    expect(router.url).toBe("/" + HOSTED_SIGN_IN_ROUTE);
+    await jest.advanceTimersByTimeAsync(WAIT_MS);
+    expect(attempt).toHaveBeenCalledTimes(1);
+  });
+
+  // Suspended, removed and erased people, and servers without these answers.
+  it.each([
+    ["a plain refusal", refusal(403)],
+    ["a plain bad request", refusal(400)],
+    ["another reason", refusal(403, "something_else")],
+    ["a server error", refusal(502)],
+    ["a lost connection", new TypeError("Failed to fetch")],
+  ])("leaves %s to the caller, without a page", async (_name, error) => {
+    const attempt = jest.fn().mockRejectedValue(error);
+    await expect(service.logIn(attempt)).rejects.toBe(error);
+    expect(attempt).toHaveBeenCalledTimes(1);
+    expect(service.notice()).toBeNull();
+    expect(router.url).toBe("/");
+  });
+
+  it("ends the wait at once when access is refused meanwhile", async () => {
+    const error = refusal(403);
+    const attempt = jest
+      .fn()
+      .mockRejectedValueOnce(refusal(403, "org_not_ready"))
+      .mockRejectedValue(error);
+    const result = service.logIn(attempt);
+    const refused = expect(result).rejects.toBe(error);
+    await jest.advanceTimersByTimeAsync(RETRY_MS);
+    await refused;
+    expect(attempt).toHaveBeenCalledTimes(2);
+  });
+
+  it("keeps waiting through a busy server and a lost connection", async () => {
+    const attempt = jest
+      .fn()
+      .mockRejectedValueOnce(refusal(403, "org_not_ready"))
+      .mockRejectedValueOnce(refusal(429))
+      .mockRejectedValueOnce(refusal(502))
+      .mockRejectedValueOnce(new TypeError("Failed to fetch"))
+      .mockResolvedValue(signedIn);
+    const result = service.logIn(attempt);
+    await jest.advanceTimersByTimeAsync(4 * RETRY_MS);
+    await expect(result).resolves.toBe(signedIn);
+  });
+
+  it("sends a direct visit to the page to the login", async () => {
+    await router.navigateByUrl("/" + HOSTED_SIGN_IN_ROUTE);
+    expect(router.url).toBe("/login");
+  });
+});

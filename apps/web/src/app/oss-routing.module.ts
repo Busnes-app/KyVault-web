@@ -104,6 +104,8 @@ import {
   exportOnlyRedirectGuard,
   exportOnlySessionGuard,
 } from "./tenancy/export-only";
+import { HostedSignInComponent } from "./tenancy/hosted-sign-in.component";
+import { HOSTED_SIGN_IN_ROUTE, hostedSignInGuard } from "./tenancy/hosted-sign-in.service";
 import { KeyringUnlockComponent } from "./tenancy/keyring/keyring-unlock.component";
 import {
   KEYRING_ROUTE,
@@ -485,6 +487,15 @@ const routes: Routes = [
           pageTitle: "Reset your master password",
           pageIcon: LockIcon,
           showReadonlyHostname: true,
+        } satisfies AnonLayoutWrapperData,
+      },
+      {
+        path: HOSTED_SIGN_IN_ROUTE,
+        canActivate: [hostedSignInGuard],
+        component: HostedSignInComponent,
+        data: {
+          pageTitle: "Your vault is being set up",
+          pageIcon: LockIcon,
         } satisfies AnonLayoutWrapperData,
       },
       {

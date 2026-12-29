@@ -1,9 +1,11 @@
 import { DecimalPipe } from "@angular/common";
 import { ChangeDetectionStrategy, Component, inject } from "@angular/core";
+import { toSignal } from "@angular/core/rxjs-interop";
 import { RouterLink } from "@angular/router";
 
 import { LinkModule, TypographyModule } from "@bitwarden/components";
 
+import { kitAvailable$ } from "./kit-available";
 import { TenancyService } from "./tenancy.service";
 
 @Component({
@@ -47,7 +49,7 @@ import { TenancyService } from "./tenancy.service";
             storage may be refused. Contact your administrator.
           </p>
         }
-        @if (!tenant.recovery.hasPersonalRecoveryKit) {
+        @if (kitAvailable() && !tenant.recovery.hasPersonalRecoveryKit) {
           <p role="status">
             <a bitLink routerLink="/settings/security/personal-recovery"
               >Set up your Personal Recovery Kit</a
@@ -66,6 +68,7 @@ import { TenancyService } from "./tenancy.service";
 })
 export class TenantStatusComponent {
   protected readonly tenancy = inject(TenancyService);
+  protected readonly kitAvailable = toSignal(kitAvailable$(), { initialValue: false });
 
   protected bytes(value: number | null): string {
     if (value === null) {
