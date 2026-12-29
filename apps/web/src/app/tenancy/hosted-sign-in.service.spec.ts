@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
 import { Router, provideRouter } from "@angular/router";
 
+import { WINDOW } from "@bitwarden/angular/services/injection-tokens";
 import { AuthResult } from "@bitwarden/common/auth/models/domain/auth-result";
 import { ErrorResponse } from "@bitwarden/common/models/response/error.response";
 
@@ -28,11 +29,14 @@ const signedIn = new AuthResult();
 describe("HostedSignInService", () => {
   let service: HostedSignInService;
   let router: Router;
+  const reload = jest.fn();
 
   beforeEach(() => {
     jest.useFakeTimers();
+    reload.mockClear();
     TestBed.configureTestingModule({
       providers: [
+        { provide: WINDOW, useValue: { location: { reload } } },
         provideRouter([
           {
             path: HOSTED_SIGN_IN_ROUTE,
@@ -95,6 +99,41 @@ describe("HostedSignInService", () => {
     await expect(result).resolves.toBeUndefined();
     expect(attempt).toHaveBeenCalledTimes(1);
     expect(service.notice()).toBeNull();
+    expect(reload).not.toHaveBeenCalled();
+  });
+
+  it("drops an answer that is on its way when the page is left", async () => {
+    const attempt = jest
+      .fn()
+      .mockRejectedValueOnce(refusal(403, "org_not_ready"))
+      .mockReturnValue(new Promise(() => {}));
+    void service.logIn(attempt);
+    await jest.advanceTimersByTimeAsync(RETRY_MS);
+    expect(attempt).toHaveBeenCalledTimes(2);
+    expect(reload).not.toHaveBeenCalled();
+    service.leave();
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not load the app anew once the sign-in has worked or was refused", async () => {
+    await service.logIn(jest.fn().mockResolvedValue(signedIn));
+    service.leave();
+    await expect(service.logIn(jest.fn().mockRejectedValue(refusal(403)))).rejects.toBeDefined();
+    service.leave();
+    expect(reload).not.toHaveBeenCalled();
+  });
+
+  it("does not take up a wait again for the next sign-in", async () => {
+    const first = jest.fn().mockRejectedValue(refusal(403, "org_not_ready"));
+    const given = service.logIn(first);
+    await jest.advanceTimersByTimeAsync(1);
+    service.leave();
+    const next = service.logIn(jest.fn().mockRejectedValue(refusal(403, "org_not_ready")));
+    await jest.advanceTimersByTimeAsync(RETRY_MS);
+    await expect(given).resolves.toBeUndefined();
+    expect(first).toHaveBeenCalledTimes(1);
+    await jest.advanceTimersByTimeAsync(WAIT_MS);
+    await expect(next).resolves.toBeUndefined();
   });
 
   it("names an unconfirmed address and does not ask again", async () => {

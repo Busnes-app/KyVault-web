@@ -1,6 +1,7 @@
 import { Injectable, inject, signal } from "@angular/core";
 import { CanActivateFn, Router } from "@angular/router";
 
+import { WINDOW } from "@bitwarden/angular/services/injection-tokens";
 import { AuthResult } from "@bitwarden/common/auth/models/domain/auth-result";
 import { ErrorResponse } from "@bitwarden/common/models/response/error.response";
 
@@ -18,13 +19,19 @@ export type HostedSignInNotice = "waiting" | "late" | "unverified";
 @Injectable({ providedIn: "root" })
 export class HostedSignInService {
   private readonly router = inject(Router);
+  private readonly window = inject<Window>(WINDOW);
+  /** The sign-in the page belongs to, and whether its request is on its way. */
+  private turn: { asking: boolean } | null = null;
   private readonly current = signal<HostedSignInNotice | null>(null);
   readonly notice = this.current.asReadonly();
 
   async logIn(attempt: () => Promise<AuthResult>): Promise<AuthResult | undefined> {
     const until = Date.now() + WAIT_MS;
+    const turn = { asking: false };
+    this.turn = turn;
     let waiting = false;
     for (;;) {
+      turn.asking = true;
       try {
         return await attempt();
       } catch (error) {
@@ -36,6 +43,8 @@ export class HostedSignInService {
         if (reason !== "org_not_ready" && !(waiting && passing(error))) {
           throw error;
         }
+      } finally {
+        turn.asking = false;
       }
       if (!waiting) {
         waiting = true;
@@ -43,7 +52,7 @@ export class HostedSignInService {
       }
       await new Promise((resolve) => setTimeout(resolve, RETRY_MS));
       // Whoever left the page has given up this sign-in.
-      if (this.current() !== "waiting") {
+      if (this.turn !== turn) {
         return undefined;
       }
       if (Date.now() >= until) {
@@ -53,9 +62,17 @@ export class HostedSignInService {
     }
   }
 
-  /** The page is gone. */
+  /**
+   * The page is gone. An answer that is still on its way would sign the person in after they left,
+   * because the login strategy stores the session before it returns. Loading the app anew drops it.
+   */
   leave(): void {
+    const asking = this.turn?.asking;
+    this.turn = null;
     this.current.set(null);
+    if (asking) {
+      this.window.location.reload();
+    }
   }
 
   private async show(notice: HostedSignInNotice): Promise<void> {
