@@ -7,6 +7,7 @@ import { LogoutService } from "@bitwarden/auth/common";
 import { ApiService } from "@bitwarden/common/abstractions/api.service";
 import { AccountService } from "@bitwarden/common/auth/abstractions/account.service";
 import { UserVerificationService } from "@bitwarden/common/auth/abstractions/user-verification/user-verification.service.abstraction";
+import { ErrorResponse } from "@bitwarden/common/models/response/error.response";
 import { I18nService } from "@bitwarden/common/platform/abstractions/i18n.service";
 import { LogService } from "@bitwarden/common/platform/abstractions/log.service";
 import { FakeAccountService, mockAccountServiceWith } from "@bitwarden/common/spec";
@@ -72,6 +73,19 @@ describe("DeauthorizeSessionsComponent", () => {
 
       expect(userVerificationService.buildRequest).toHaveBeenCalled();
       expect(apiService.postSecurityStamp).toHaveBeenCalled();
+    });
+
+    it("stays signed in and shows nothing when the confirmation is cancelled", async () => {
+      tenancy.set({ kind: "ready", userId, status: tenancyStatus });
+      apiService.postSecurityStamp.mockRejectedValue(
+        new ErrorResponse({ message: "No.", ky_error: "step_up_cancelled" }, 400),
+      );
+
+      await component.submit();
+
+      expect(logService.error).not.toHaveBeenCalled();
+      expect(toastService.showToast).not.toHaveBeenCalled();
+      expect(logoutService.logout).not.toHaveBeenCalled();
     });
 
     it("logs out the active user with the deauthorizedSessions reason", async () => {

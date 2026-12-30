@@ -22,6 +22,7 @@ import {
   ConfirmStepUp,
   STEP_UP_HEADER,
   confirmStepUpWithDialog,
+  isStepUpCancelled,
   runStepUpPopup,
   stepUpFetchMiddleware,
 } from "./step-up";
@@ -99,7 +100,7 @@ describe("stepUpFetchMiddleware", () => {
     let authorizeUrl = "";
     const { api, sent, logout } = hosted(async (start) => {
       authorizeUrl = await start();
-      return true;
+      return "confirmed";
     });
 
     await api.deleteCipher("c1");
@@ -116,7 +117,10 @@ describe("stepUpFetchMiddleware", () => {
   });
 
   it("replays a bulk delete with the same body, so the grant matches the same items", async () => {
-    const { api, sent } = hosted(async (start) => (await start()) !== "");
+    const { api, sent } = hosted(async (start) => {
+      await start();
+      return "confirmed";
+    });
 
     await api.deleteManyCiphers(new CipherBulkDeleteRequest(["c1", "c2"]));
 
@@ -125,12 +129,18 @@ describe("stepUpFetchMiddleware", () => {
     expect(JSON.parse(sent[2].body).ids).toEqual(["c1", "c2"]);
   });
 
-  it("returns the server's refusal when the user cancels, without replaying", async () => {
-    const { api, sent } = hosted(async () => false);
+  it.each([
+    ["cancelled", true],
+    ["failed", false],
+  ] as const)("returns the server's refusal without replaying: %s", async (outcome, cancelled) => {
+    const { api, sent } = hosted(async () => outcome);
 
-    await expect(api.deleteCipher("c1")).rejects.toMatchObject({
+    const error = await api.deleteCipher("c1").catch((e: unknown) => e);
+    expect(error).toMatchObject({
       message: "Confirm this with your second factor",
+      statusCode: 400,
     });
+    expect(isStepUpCancelled(error)).toBe(cancelled);
     expect(sent.map((s) => s.path)).toEqual(["/api/ciphers/c1"]);
   });
 
@@ -183,7 +193,7 @@ describe("runStepUpPopup", () => {
   it("is confirmed when the callback page says ok, and closes the popup", async () => {
     const { popup, win } = popupLandingOn("ok");
 
-    await expect(runStepUpPopup(win, async () => AUTHORIZE, 1)).resolves.toBe(true);
+    await expect(runStepUpPopup(win, async () => AUTHORIZE, 1)).resolves.toBe("confirmed");
     expect(popup.location.href).toBe(AUTHORIZE);
     expect(popup.close).toHaveBeenCalled();
   });
@@ -191,28 +201,28 @@ describe("runStepUpPopup", () => {
   it("is refused when KyIdentity proved no factor", async () => {
     const { win } = popupLandingOn("refused");
 
-    await expect(runStepUpPopup(win, async () => AUTHORIZE, 1)).resolves.toBe(false);
+    await expect(runStepUpPopup(win, async () => AUTHORIZE, 1)).resolves.toBe("failed");
   });
 
-  it("is refused when the user closes the popup, the popup is blocked, or start fails", async () => {
+  it("is cancelled when the user closes the popup, and fails when it is blocked or start fails", async () => {
     const closed = popupLandingOn(null, 1_000);
     closed.popup.closed = true;
-    await expect(runStepUpPopup(closed.win, async () => AUTHORIZE, 1)).resolves.toBe(false);
+    await expect(runStepUpPopup(closed.win, async () => AUTHORIZE, 1)).resolves.toBe("cancelled");
 
     const blocked = { open: (): null => null } as unknown as Window;
-    await expect(runStepUpPopup(blocked, async () => AUTHORIZE, 1)).resolves.toBe(false);
+    await expect(runStepUpPopup(blocked, async () => AUTHORIZE, 1)).resolves.toBe("failed");
 
     const failing = popupLandingOn("ok");
     await expect(
       runStepUpPopup(failing.win, () => Promise.reject(new Error("gone")), 1),
-    ).resolves.toBe(false);
+    ).resolves.toBe("failed");
     expect(failing.popup.close).toHaveBeenCalled();
   });
 
   it("gives up after the timeout", async () => {
     const { popup, win } = popupLandingOn(null);
 
-    await expect(runStepUpPopup(win, async () => AUTHORIZE, 1, 20)).resolves.toBe(false);
+    await expect(runStepUpPopup(win, async () => AUTHORIZE, 1, 20)).resolves.toBe("failed");
     expect(popup.close).toHaveBeenCalled();
   });
 });
@@ -226,10 +236,19 @@ describe("confirmStepUpWithDialog", () => {
       return true;
     });
 
-    await expect(confirmStepUpWithDialog(dialog, win)(async () => AUTHORIZE)).resolves.toBe(true);
+    await expect(confirmStepUpWithDialog(dialog, win)(async () => AUTHORIZE)).resolves.toBe(
+      "confirmed",
+    );
+
+    const refused = popupLandingOn("refused", 1);
+    await expect(confirmStepUpWithDialog(dialog, refused.win)(async () => AUTHORIZE)).resolves.toBe(
+      "failed",
+    );
 
     dialog.openSimpleDialog.mockResolvedValue(false);
-    await expect(confirmStepUpWithDialog(dialog, win)(async () => AUTHORIZE)).resolves.toBe(false);
+    await expect(confirmStepUpWithDialog(dialog, win)(async () => AUTHORIZE)).resolves.toBe(
+      "cancelled",
+    );
   });
 });
 

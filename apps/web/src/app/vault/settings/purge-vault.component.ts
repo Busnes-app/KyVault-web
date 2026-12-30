@@ -21,6 +21,7 @@ import {
 
 import { UserVerificationModule } from "../../auth/shared/components/user-verification";
 import { SharedModule } from "../../shared";
+import { isStepUpCancelled } from "../../tenancy/step-up";
 import { TenancyService, isHosted } from "../../tenancy/tenancy.service";
 
 export interface PurgeVaultDialogData {
@@ -61,7 +62,14 @@ export class PurgeVaultComponent {
     const request = this.hosted()
       ? new SecretVerificationRequest()
       : await this.userVerificationService.buildRequest(this.formGroup.value.masterPassword);
-    await this.apiService.postPurgeCiphers(request, this.organizationId);
+    try {
+      await this.apiService.postPurgeCiphers(request, this.organizationId);
+    } catch (e) {
+      if (isStepUpCancelled(e)) {
+        return;
+      }
+      throw e;
+    }
     this.toastService.showToast({
       variant: "success",
       title: null,

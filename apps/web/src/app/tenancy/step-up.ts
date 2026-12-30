@@ -1,3 +1,4 @@
+import { ErrorResponse } from "@bitwarden/common/models/response/error.response";
 import { FetchMiddleware } from "@bitwarden/common/platform/misc/fetch-middleware";
 import { DialogService } from "@bitwarden/components";
 
@@ -9,8 +10,19 @@ import { DialogService } from "@bitwarden/components";
  */
 export const STEP_UP_HEADER = "X-Ky-Step-Up";
 
-/** Asks the user to confirm; `start` returns the KyIdentity URL. Resolves true once confirmed. */
-export type ConfirmStepUp = (start: () => Promise<string>) => Promise<boolean>;
+/** `cancelled`: the user closed the question or the popup. `failed`: anything else that is not a yes. */
+export type StepUpOutcome = "confirmed" | "cancelled" | "failed";
+
+/** Asks the user to confirm; `start` returns the KyIdentity URL. */
+export type ConfirmStepUp = (start: () => Promise<string>) => Promise<StepUpOutcome>;
+
+/** The middleware's own code in a refusal that the user caused by cancelling. */
+const CANCELLED = "step_up_cancelled";
+
+/** Whether a request failed only because the user cancelled the confirmation: nothing to show them. */
+export function isStepUpCancelled(error: unknown): boolean {
+  return error instanceof ErrorResponse && error.kyError === CANCELLED;
+}
 
 async function challengeOf(response: Response): Promise<string | null> {
   if (response.status !== 400 || !response.headers.get("Content-Type")?.includes("json")) {
@@ -51,7 +63,14 @@ export function stepUpFetchMiddleware(confirm: ConfirmStepUp): FetchMiddleware {
       }
       return body.authorizeUrl as string;
     };
-    if (!(await confirm(start))) {
+    const outcome = await confirm(start);
+    if (outcome === "cancelled") {
+      return new Response(JSON.stringify({ ...(await response.json()), ky_error: CANCELLED }), {
+        status: response.status,
+        headers: { "Content-Type": "application/json" },
+      });
+    }
+    if (outcome !== "confirmed") {
       return response;
     }
     const headers = new Headers(replay.headers);
@@ -78,35 +97,35 @@ export async function runStepUpPopup(
   start: () => Promise<string>,
   pollMs = 500,
   timeoutMs = 300_000,
-): Promise<boolean> {
+): Promise<StepUpOutcome> {
   const popup = win.open("", "ky-step-up", "popup,width=520,height=720");
   if (popup == null) {
-    return false;
+    return "failed";
   }
   try {
     popup.location.href = await start();
   } catch {
     popup.close();
-    return false;
+    return "failed";
   }
   for (const deadline = Date.now() + timeoutMs; Date.now() < deadline;) {
     await new Promise((resolve) => setTimeout(resolve, pollMs));
     if (popup.closed) {
-      return false;
+      return "cancelled";
     }
     const outcome = outcomeOf(popup);
     if (outcome != null) {
       popup.close();
-      return outcome === "ok";
+      return outcome === "ok" ? "confirmed" : "failed";
     }
   }
   popup.close();
-  return false;
+  return "failed";
 }
 
 export function confirmStepUpWithDialog(dialog: DialogService, win: Window): ConfirmStepUp {
   return async (start) => {
-    let confirmed = false;
+    let outcome: StepUpOutcome = "cancelled";
     const accepted = await dialog.openSimpleDialog({
       type: "warning",
       title: { key: "kyStepUpTitle" },
@@ -114,9 +133,9 @@ export function confirmStepUpWithDialog(dialog: DialogService, win: Window): Con
       acceptButtonText: { key: "continue" },
       cancelButtonText: { key: "cancel" },
       acceptAction: async () => {
-        confirmed = await runStepUpPopup(win, start);
+        outcome = await runStepUpPopup(win, start);
       },
     });
-    return accepted && confirmed;
+    return accepted ? outcome : "cancelled";
   };
 }

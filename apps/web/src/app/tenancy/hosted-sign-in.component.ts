@@ -49,6 +49,12 @@ import { KEYRING_ORIGIN, keyringExpected } from "./keyring/vault-keyring.service
           <a bitLink [href]="account">Open Krotri Account</a>
         </p>
       }
+      @case ("cancelled") {
+        <p bitTypography="body1" role="status" class="tw-text-center">
+          You cancelled the sign-in, so your vault stays locked.
+        </p>
+        <a bitButton buttonType="primary" block routerLink="/login">Try again</a>
+      }
     }
   `,
 })
@@ -63,6 +69,8 @@ export class HostedSignInComponent implements OnInit, OnDestroy {
       this.layout.setAnonLayoutWrapperData({ pageTitle: "Confirm your email address" });
     } else if (notice === "no_access") {
       this.layout.setAnonLayoutWrapperData({ pageTitle: "You don't have access to Vault" });
+    } else if (notice === "cancelled") {
+      this.layout.setAnonLayoutWrapperData({ pageTitle: "Sign-in cancelled" });
     }
   }
 
