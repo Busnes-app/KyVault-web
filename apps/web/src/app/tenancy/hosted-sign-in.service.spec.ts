@@ -186,13 +186,16 @@ describe("HostedSignInService", () => {
     expect(attempt).toHaveBeenCalledTimes(1);
   });
 
-  it("ends a cancelled sign-in on the login page, with no error for the caller to show", async () => {
-    const attempt = jest.fn().mockRejectedValue(denied("Keyring handoff was cancelled"));
-    await expect(service.logIn(attempt)).resolves.toBeUndefined();
-    expect(attempt).toHaveBeenCalledTimes(1);
-    expect(service.notice()).toBeNull();
-    expect(router.url).toBe("/login?sso_failed=1");
-  });
+  it.each(["Keyring handoff was cancelled", "Sign-in was cancelled"])(
+    "ends a cancelled sign-in on the login page, with no error to show: %s",
+    async (text) => {
+      const attempt = jest.fn().mockRejectedValue(denied(text));
+      await expect(service.logIn(attempt)).resolves.toBeUndefined();
+      expect(attempt).toHaveBeenCalledTimes(1);
+      expect(service.notice()).toBeNull();
+      expect(router.url).toBe("/login?sso_failed=1");
+    },
+  );
 
   it.each([
     "You do not have access to this application. Ask an administrator for access",
