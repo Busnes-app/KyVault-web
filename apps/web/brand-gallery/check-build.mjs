@@ -47,6 +47,32 @@ if (krotri) {
   if (!loader.includes(own.name) || !loader.includes("Checking your session")) {
     failures.push("Hosted sign-in is missing the app name or session status");
   }
+  const note = read("index.html").match(/<noscript>([\s\S]*?)<\/noscript>/)?.[1] ?? "";
+  for (const part of [
+    "Krotri is operated by busnes.app llc.",
+    'href="https://krotri.com"',
+    'href="https://krotri.com/privacy.html"',
+    'href="mailto:support@krotri.com"',
+  ].filter((p) => !note.includes(p))) {
+    failures.push(`index.html does not name the operator without JavaScript: ${part}`);
+  }
+  if (!/<meta name="description" content="Krotri Vault, /.test(read("index.html"))) {
+    failures.push("index.html has no description");
+  }
+}
+
+// Pictures and files of other products stay out of the build, whatever a merge brings back.
+const everyFile = readdirSync(dir, { recursive: true }).map((f) => relative(dir, join(dir, f)));
+const unwanted =
+  /^(?:browserconfig\.xml|app-id\.json|images\/(?:icons|register-layout)\/.*|images\/(?:android-chrome|apple-touch-icon|favicon|mstile|safari-pinned|icon-(?:dark|white)\.png|logo-(?:dark|white)@2x|welcome-dialog-graphic).*|.*\bbitwarden[^/]*\.(?:svg|png|webp|avif|jpe?g|ico))$/i;
+for (const file of everyFile.filter((f) => unwanted.test(f))) {
+  failures.push(`${file} does not belong in this build`);
+}
+const favicon = readFileSync(
+  new URL(`../src/${krotri ? "favicon-krotri.ico" : "favicon.ico"}`, import.meta.url),
+);
+if (!readFileSync(join(dir, "favicon.ico")).equals(favicon)) {
+  failures.push("favicon.ico is not this product's");
 }
 
 const branded = /(?:\.html|\.svg|^manifest\.json|^locales\/.+\.json)$/;

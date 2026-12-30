@@ -95,6 +95,20 @@ describe("KyVault display name", () => {
     expect(krotriText("index.html", src("index.html"))).toContain(
       "<title page-title>Krotri Vault</title>",
     );
+    // Who runs the service is readable without JavaScript, in the Krotri build only.
+    expect(src("index.html")).not.toMatch(/noscript|name="description"/);
+    const index: string = krotriText("index.html", src("index.html"));
+    const note = index.split("<noscript>")[1].split("</noscript>")[0];
+    for (const part of [
+      "Krotri is operated by busnes.app llc.",
+      "https://krotri.com",
+      "https://krotri.com/privacy.html",
+      "mailto:support@krotri.com",
+    ]) {
+      expect(note).toContain(part);
+    }
+    expect(index).toMatch(/<meta name="description" content="Krotri Vault, [^"]+" \/>/);
+    expect(index.indexOf("</noscript>")).toBeLessThan(index.indexOf("<app-root>"));
     const en = JSON.parse(krotriText("locales/en/messages.json", src("locales/en/messages.json")));
     expect(en.loginPageEmailEntryScreenTitle.message).toBe("Log in to Krotri Vault");
     // JavaScript is never rewritten: it carries KDF labels such as "KyVault personal recovery v1".
