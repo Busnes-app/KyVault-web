@@ -5,7 +5,8 @@ const path = require("path");
 
 const brandDir = path.resolve(__dirname, "../../libs/common/src/platform/theming/ky-ui");
 const kyVault = require(path.join(brandDir, "brand.json")).products.kyvault;
-const krotriVault = require(path.join(brandDir, "brand-krotri.json")).products.kyvault;
+const brandKrotri = require(path.join(brandDir, "brand-krotri.json"));
+const krotriVault = brandKrotri.products.kyvault;
 
 const KY_BRAND = process.env.KY_BRAND === "krotri" ? "krotri" : "ky";
 const BUSNES_TO_HEATHER = {
@@ -17,7 +18,24 @@ const BUSNES_TO_HEATHER = {
 };
 const BRANDED_ASSET = /(?:\.html|\.svg|^manifest\.json|^locales\/.+\.json)$/;
 
+// Readable without JavaScript: what this page is and who runs it.
+const ABOUT = "Krotri Vault, the password manager of Krotri. Krotri is operated by busnes.app llc.";
+const OPERATOR_NOTE = `<noscript>
+      <p>${ABOUT}</p>
+      <p>Krotri Vault needs JavaScript. Please turn it on in your browser.</p>
+      <p>
+        <a href="${brandKrotri.site}">krotri.com</a> ·
+        <a href="${brandKrotri.legal.privacy}">Privacy Policy</a> ·
+        <a href="mailto:support@krotri.com">support@krotri.com</a>
+      </p>
+    </noscript>`;
+
 function krotriText(file, text) {
+  if (file === "index.html") {
+    text = text
+      .replace("</title>", `</title>\n    <meta name="description" content="${ABOUT}" />`)
+      .replace("<app-root>", `${OPERATOR_NOTE}\n    <app-root>`);
+  }
   if (file === "manifest.json") {
     const manifest = JSON.parse(text);
     manifest.name = krotriVault.name;
