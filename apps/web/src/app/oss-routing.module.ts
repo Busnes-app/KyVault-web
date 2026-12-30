@@ -132,7 +132,28 @@ import { setupExtensionRedirectGuard } from "./vault/guards/setup-extension-redi
 import { VaultModule } from "./vault/individual-vault/vault.module";
 import { MyFoldersComponent } from "./vault/my-folders/my-folders.component";
 
+/** Pages the hosted Krotri service does not offer: people there join and sign in with KyIdentity. */
+const notOnHosted = [
+  "register",
+  "trial",
+  AuthRoute.SignUp,
+  AuthRoute.FinishSignUp,
+  AuthWebRoute.SignUpLinkExpired,
+  "trial-initiation",
+  "secrets-manager-trial-initiation",
+  "browser-extension-prompt",
+  "setup-extension",
+];
+
 const routes: Routes = [
+  // Listed first, so these addresses never reach the pages below. The absolute target drops the query.
+  ...(KY_BRAND.id === "krotri"
+    ? notOnHosted.map((path): Route => ({
+        path,
+        redirectTo: `/${AuthRoute.Login}`,
+        pathMatch: "full",
+      }))
+    : []),
   // These need to be placed at the top of the list prior to the root
   // so that the redirectGuard does not interrupt the navigation.
   {

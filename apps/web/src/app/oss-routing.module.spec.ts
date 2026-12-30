@@ -1,5 +1,6 @@
+import { ChangeDetectionStrategy, Component } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
-import { Route, Router, UrlSegment } from "@angular/router";
+import { provideRouter, Route, Router, UrlSegment } from "@angular/router";
 import { firstValueFrom, of } from "rxjs";
 
 import { FeatureFlag } from "@bitwarden/common/enums/feature-flag.enum";
@@ -12,6 +13,31 @@ function findRoute(candidates: Route[], path: string): Route[] {
     ...(route.path === path ? [route] : []),
     ...findRoute(route.children ?? [], path),
   ]);
+}
+
+const savedBrand = process.env.KY_BRAND;
+
+// The route list is built when the module loads, so each brand loads its own copy.
+function routesOf(brand: string): Route[] {
+  process.env.KY_BRAND = brand;
+  let routes: Route[] = [];
+  try {
+    jest.isolateModules(() => {
+      /* eslint-disable @typescript-eslint/no-require-imports */
+      const { RouterModule } = require("@angular/router");
+      const forRoot = jest.spyOn(RouterModule, "forRoot");
+      require("./oss-routing.module");
+      /* eslint-enable @typescript-eslint/no-require-imports */
+      routes = forRoot.mock.calls[0][0] as Route[];
+    });
+  } finally {
+    if (savedBrand === undefined) {
+      delete process.env.KY_BRAND;
+    } else {
+      process.env.KY_BRAND = savedBrand;
+    }
+  }
+  return routes;
 }
 
 describe("web import routes", () => {
@@ -63,31 +89,8 @@ describe("web import routes", () => {
 
 describe("organization creation routes", () => {
   const paths = ["create-organization", "add-plan"];
-  const saved = process.env.KY_BRAND;
-
-  // The route list is built when the module loads, so each brand loads its own copy.
-  function creationRoutes(brand: string): string[] {
-    process.env.KY_BRAND = brand;
-    let found: string[] = [];
-    jest.isolateModules(() => {
-      /* eslint-disable @typescript-eslint/no-require-imports */
-      const { RouterModule } = require("@angular/router");
-      const forRoot = jest.spyOn(RouterModule, "forRoot");
-      require("./oss-routing.module");
-      /* eslint-enable @typescript-eslint/no-require-imports */
-      const routes = forRoot.mock.calls[0][0] as Route[];
-      found = paths.filter((path) => findRoute(routes, path).length > 0);
-    });
-    return found;
-  }
-
-  afterEach(() => {
-    if (saved === undefined) {
-      delete process.env.KY_BRAND;
-    } else {
-      process.env.KY_BRAND = saved;
-    }
-  });
+  const creationRoutes = (brand: string) =>
+    paths.filter((path) => findRoute(routesOf(brand), path).length > 0);
 
   it("exist on self-hosted", () => {
     expect(creationRoutes("ky")).toEqual(paths);
@@ -95,5 +98,78 @@ describe("organization creation routes", () => {
 
   it("are missing on hosted", () => {
     expect(creationRoutes("krotri")).toEqual([]);
+  });
+});
+
+describe("addresses used before sign-in", () => {
+  @Component({ template: "", changeDetection: ChangeDetectionStrategy.OnPush })
+  class PageComponent {}
+
+  // The real list with its order, paths and redirects; pages and guards are left out.
+  const bare = (routes: Route[]): Route[] =>
+    routes.map(({ path, pathMatch, redirectTo, outlet, children }) =>
+      redirectTo !== undefined
+        ? { path, pathMatch, redirectTo }
+        : {
+            path,
+            pathMatch,
+            outlet,
+            component: PageComponent,
+            ...(children ? { children: bare(children) } : {}),
+          },
+    );
+
+  async function open(brand: string, urls: string[]): Promise<Record<string, string>> {
+    TestBed.configureTestingModule({ providers: [provideRouter(bare(routesOf(brand)))] });
+    const router = TestBed.inject(Router);
+    const ends: Record<string, string> = {};
+    for (const url of urls) {
+      await router.navigateByUrl(url);
+      ends[url] = router.url;
+    }
+    return ends;
+  }
+
+  const removed = [
+    "/register",
+    "/trial?org=x",
+    "/signup",
+    "/signup?email=a@example.com",
+    "/finish-signup?email=a@example.com&token=t",
+    "/signup-link-expired",
+    "/trial-initiation?product=x",
+    "/secrets-manager-trial-initiation",
+    "/browser-extension-prompt",
+    "/setup-extension",
+  ];
+  const kept = [
+    // Invitations
+    "/accept-organization?organizationId=o&token=t",
+    "/join/11111111-1111-1111-1111-111111111111/code",
+    "/organization-invite-link-invalid?orgName=x",
+    "/accept-emergency?id=i&token=t",
+    // Sign-in
+    "/login",
+    "/sso?code=c&state=s",
+    "/sso-login-failed?kind=x",
+    "/2fa",
+    // Recovery
+    "/recover-2fa",
+    "/recover-delete",
+    "/verify-recover-delete?userId=u&token=t",
+  ];
+
+  it("lead to sign-in on hosted where it offers no such page", async () => {
+    const ends = await open("krotri", removed);
+    expect(ends).toEqual(Object.fromEntries(removed.map((url) => [url, "/login"])));
+  });
+
+  it("keep their pages on self-hosted", async () => {
+    const own = removed.filter((url) => url !== "/register" && !url.startsWith("/trial?"));
+    expect(await open("ky", own)).toEqual(Object.fromEntries(own.map((url) => [url, url])));
+  });
+
+  it.each(["ky", "krotri"])("keep invitation, sign-in and recovery links on %s", async (brand) => {
+    expect(await open(brand, kept)).toEqual(Object.fromEntries(kept.map((url) => [url, url])));
   });
 });
