@@ -7,6 +7,7 @@ import { Organization } from "@bitwarden/common/admin-console/models/domain/orga
 import { AccountService } from "@bitwarden/common/auth/abstractions/account.service";
 import { DeviceTrustServiceAbstraction } from "@bitwarden/common/key-management/device-trust/abstractions/device-trust.service.abstraction";
 import { KeyConnectorService } from "@bitwarden/common/key-management/key-connector/abstractions/key-connector.service";
+import { KY_BRAND, kyBrandFor } from "@bitwarden/common/platform/theming/ky-brand";
 import { mockAccountServiceWith } from "@bitwarden/common/spec";
 import { UserId } from "@bitwarden/common/types/guid";
 import { newGuid } from "@bitwarden/guid";
@@ -14,6 +15,11 @@ import { newGuid } from "@bitwarden/guid";
 import { UserKeyRotationService } from "../key-rotation/user-key-rotation.service";
 
 import { SecurityKeysComponentService } from "./security-keys-component.service";
+
+jest.mock("@bitwarden/common/platform/theming/ky-brand", () => {
+  const actual = jest.requireActual("@bitwarden/common/platform/theming/ky-brand");
+  return { ...actual, KY_BRAND: { ...actual.KY_BRAND } };
+});
 
 describe("SecurityKeysComponentService", () => {
   let service: SecurityKeysComponentService;
@@ -26,6 +32,7 @@ describe("SecurityKeysComponentService", () => {
   const mockUserId = newGuid() as UserId;
 
   beforeEach(() => {
+    Object.assign(KY_BRAND, kyBrandFor("ky"));
     userDecryptionOptionsService = mock<UserDecryptionOptionsServiceAbstraction>();
     keyConnectorService = mock<KeyConnectorService>();
     deviceTrustService = mock<DeviceTrustServiceAbstraction>();
@@ -113,6 +120,29 @@ describe("SecurityKeysComponentService", () => {
         const showKeyRotation = await firstValueFrom(createService().showKeyRotation$);
 
         expect(showKeyRotation).toBe(false);
+      });
+    });
+
+    describe("in the hosted build", () => {
+      beforeEach(() => {
+        Object.assign(KY_BRAND, kyBrandFor("krotri"));
+        userDecryptionOptionsService.hasMasterPasswordById$.mockReturnValue(of(true));
+      });
+
+      it("hides key rotation for a user who can rotate in the self-hosted build", async () => {
+        keyConnectorService.getUsesKeyConnector.mockResolvedValue(true);
+        keyConnectorService.getManagingOrganization.mockResolvedValue({} as Organization);
+        deviceTrustService.supportsDeviceTrustByUserId$.mockReturnValue(of(true));
+
+        const showKeyRotation = await firstValueFrom(createService().showKeyRotation$);
+
+        expect(showKeyRotation).toBe(false);
+      });
+
+      it("still shows the KDF settings", async () => {
+        const showChangeKdf = await firstValueFrom(createService().showChangeKdf$);
+
+        expect(showChangeKdf).toBe(true);
       });
     });
 
