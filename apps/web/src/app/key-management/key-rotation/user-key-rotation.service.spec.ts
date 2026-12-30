@@ -1,3 +1,6 @@
+import { ApplicationRef } from "@angular/core";
+import { TestBed } from "@angular/core/testing";
+import { NoopAnimationsModule } from "@angular/platform-browser/animations";
 import { any, mock, MockProxy } from "jest-mock-extended";
 import { BehaviorSubject, firstValueFrom, of } from "rxjs";
 
@@ -25,7 +28,7 @@ import { SyncService } from "@bitwarden/common/vault/abstractions/sync/sync.serv
 import { CipherType } from "@bitwarden/common/vault/enums";
 import { CipherWithIdRequest } from "@bitwarden/common/vault/models/request/cipher-with-id.request";
 import { FolderWithIdRequest } from "@bitwarden/common/vault/models/request/folder-with-id.request";
-import { DialogService, ToastService } from "@bitwarden/components";
+import { DialogModule, DialogService, ToastService } from "@bitwarden/components";
 import { newGuid } from "@bitwarden/guid";
 import { KeyService, KdfConfigService } from "@bitwarden/key-management";
 import {
@@ -606,6 +609,53 @@ describe("KeyRotationService", () => {
           expect(mockLogoutService.logout).toHaveBeenCalledTimes(2);
         },
       );
+
+      it.each(["OK", "Escape"])("signs out once the notice is closed with %s", async (how) => {
+        // The real dialog: a mocked one closes whatever its options say.
+        TestBed.configureTestingModule({
+          imports: [DialogModule, NoopAnimationsModule],
+          providers: [
+            { provide: I18nService, useValue: { t: (key: string) => key } },
+            { provide: LogService, useValue: mockLogService },
+          ],
+        });
+        const dialogs = TestBed.inject(DialogService);
+        mockDialogService.openSimpleDialog.mockImplementation((options) =>
+          dialogs.openSimpleDialog(options),
+        );
+        jest.spyOn(keyRotationService, "shouldUseSdkKeyRotation$").mockReturnValue(of(true));
+        mockSdkUserKeyRotationService.changePasswordAndRotateUserKey.mockResolvedValue(true);
+        tenancyState = {
+          kind: "ready",
+          userId: mockUser.id,
+          status: { ...tenancyStatus, recovery: { hasPersonalRecoveryKit: true } },
+        };
+        const settle = async () => {
+          await new Promise((resolve) => setTimeout(resolve));
+          TestBed.inject(ApplicationRef).tick();
+        };
+
+        const rotation = keyRotationService.rotateUserKeyMasterPasswordAndEncryptedData(
+          "mockMasterPassword",
+          "mockMasterPassword1",
+          mockUser,
+        );
+        await settle();
+        const notice = document.querySelector("bit-simple-dialog, [bit-simple-dialog]")!;
+        expect(notice.textContent).toContain("kyOldKitContent");
+        expect(mockLogoutService.logout).not.toHaveBeenCalled();
+
+        if (how === "OK") {
+          notice.querySelector<HTMLButtonElement>("button[type=submit]")!.click();
+        } else {
+          document.body.dispatchEvent(
+            new KeyboardEvent("keydown", { key: "Escape", keyCode: 27, bubbles: true }),
+          );
+        }
+        await settle();
+        expect(mockLogoutService.logout).toHaveBeenCalledWith(mockUser.id, "userKeyRotation");
+        await rotation;
+      });
 
       it("uses TypeScript when the user does not use SDK key rotation", async () => {
         jest.spyOn(keyRotationService, "shouldUseSdkKeyRotation$").mockReturnValue(of(false));

@@ -225,7 +225,6 @@ export class UserKeyRotationService {
         content: { key: "kyOldKitContent" },
         acceptButtonText: { key: "ok" },
         cancelButtonText: null,
-        disableClose: true,
       });
     }
 
