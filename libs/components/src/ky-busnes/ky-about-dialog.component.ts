@@ -2,6 +2,13 @@ import { ChangeDetectionStrategy, Component, ElementRef, input, viewChild } from
 
 import { KY_BRAND } from "@bitwarden/common/platform/theming/ky-brand";
 
+const REPOSITORY = "https://github.com/Busnes-app/KyVault-web";
+
+/** The source this build was made from: its own commit (KY_SOURCE_COMMIT), or the repository. */
+export function kySourceUrl(commit: string | undefined): string {
+  return commit ? `${REPOSITORY}/tree/${commit}` : REPOSITORY;
+}
+
 const KYVAULT_LICENSE_NOTICE = `${KY_BRAND.name} — Password Manager Web Client
 ========================================================
 
@@ -12,7 +19,7 @@ This web client is licensed under the GNU General Public License v3.0
 the Vaultwarden web-vault project.
 
 Corresponding source code and build instructions are provided with this
-distribution and available at https://github.com/Busnes-app/KyVault-web.
+distribution and available at ${REPOSITORY}.
 
 Trademark & Non-Affiliation Notice
 ----------------------------------
@@ -61,6 +68,15 @@ Typography & Third-Party Notices
             }
           </h2>
           <p class="ky-about-meta">{{ brand.operatorLine }} Open-source licenses &amp; notices.</p>
+          <p class="ky-about-meta">
+            <a
+              class="ky-about-source tw-text-main tw-underline"
+              [href]="sourceUrl"
+              target="_blank"
+              rel="noopener noreferrer"
+              >Source code</a
+            >
+          </p>
         </div>
         <button type="button" class="ky-about-close" (click)="close()">Close</button>
       </div>
@@ -76,6 +92,7 @@ export class KyAboutTriggerComponent {
 
   protected readonly licenseText = KYVAULT_LICENSE_NOTICE;
   protected readonly brand = KY_BRAND;
+  protected readonly sourceUrl = kySourceUrl(process.env.KY_SOURCE_COMMIT);
   private readonly dialogEl = viewChild<ElementRef<HTMLDialogElement>>("dialogEl");
 
   open(): void {

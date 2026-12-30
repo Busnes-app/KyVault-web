@@ -34,6 +34,12 @@ const DROPIN = path.resolve(
   "../../node_modules/braintree-web-drop-in/dist/browser/dropin.js",
 );
 
+// The commit this build is made from; the About dialog links to its source.
+const SOURCE_COMMIT = process.env.KY_SOURCE_COMMIT || "";
+if (SOURCE_COMMIT && !/^[0-9a-f]{40}$/.test(SOURCE_COMMIT)) {
+  throw new Error("KY_SOURCE_COMMIT must be a full commit ID");
+}
+
 class KrotriBrandPlugin {
   apply(compiler) {
     compiler.hooks.thisCompilation.tap("KrotriBrandPlugin", (compilation) => {
@@ -260,6 +266,7 @@ module.exports.buildConfig = function buildConfig(params) {
     new webpack.EnvironmentPlugin({
       ENV: ENV,
       KY_BRAND: KY_BRAND,
+      KY_SOURCE_COMMIT: SOURCE_COMMIT,
       NODE_ENV: NODE_ENV === "production" ? "production" : "development",
       APPLICATION_VERSION: pjson.version,
       CACHE_TAG: process.env.CACHE_TAG || pjson.version,
