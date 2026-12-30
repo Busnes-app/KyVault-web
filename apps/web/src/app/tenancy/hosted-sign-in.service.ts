@@ -13,11 +13,11 @@ export const WAIT_MS = 3 * 60_000;
 const LEFT_KEY = "ky-hosted-sign-in-left";
 
 /**
- * KyIdentity answers `access_denied` for both, and the server passes its text on without a code of
- * its own. A text that is neither of these goes to the caller, which shows it.
+ * KyIdentity answers `access_denied` for all of these, and the server passes its text on without a
+ * code of its own. Any other text goes to the caller, which shows it.
  */
 const DENIED = "SSO authorization failed: access_denied, ";
-const CANCELLED = DENIED + "Keyring handoff was cancelled";
+const CANCELLED = [DENIED + "Keyring handoff was cancelled", DENIED + "Sign-in was cancelled"];
 const NO_ACCESS = DENIED + "You do not have access to this application.";
 
 export type HostedSignInNotice = "waiting" | "late" | "unverified" | "no_access";
@@ -54,7 +54,7 @@ export class HostedSignInService {
           return undefined;
         }
         const message = error instanceof ErrorResponse ? (error.message ?? "") : "";
-        if (message === CANCELLED) {
+        if (CANCELLED.includes(message)) {
           await this.router.navigate(["/login"], {
             queryParams: { sso_failed: "1" },
             replaceUrl: true,
