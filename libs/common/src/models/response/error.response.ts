@@ -6,6 +6,8 @@ export class ErrorResponse extends BaseResponse {
   message: string;
   validationErrors: { [key: string]: string[] };
   statusCode: number;
+  /** KyVault: why a hosted sign-in was refused, when the page has something to say about it. */
+  kyError?: string;
 
   constructor(response: any, status: number, identityResponse?: boolean) {
     super(response);
@@ -26,6 +28,7 @@ export class ErrorResponse extends BaseResponse {
       this.validationErrors = this.getResponseProperty("ValidationErrors", errorModel);
     }
     this.statusCode = status;
+    this.kyError = this.getResponseProperty("ky_error") ?? undefined;
   }
 
   getSingleMessage(): string {

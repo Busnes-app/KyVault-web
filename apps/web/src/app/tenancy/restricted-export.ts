@@ -1,7 +1,14 @@
 import * as JSZip from "jszip";
 
+import {
+  IncompleteAccountKeysError,
+  requireHostedAccountKeys,
+  requireV2UserKey,
+} from "@bitwarden/common/key-management/account-cryptography/hosted-account-keys";
+import { PrivateKeysResponseModel } from "@bitwarden/common/key-management/keys/response/private-keys.response";
 import { CipherWithIdExport, FolderWithIdExport } from "@bitwarden/common/models/export";
 import { Utils } from "@bitwarden/common/platform/misc/utils";
+import { KY_BRAND } from "@bitwarden/common/platform/theming/ky-brand";
 import { CipherData } from "@bitwarden/common/vault/models/data/cipher.data";
 import { Cipher } from "@bitwarden/common/vault/models/domain/cipher";
 import { CipherResponse } from "@bitwarden/common/vault/models/response/cipher.response";
@@ -15,6 +22,7 @@ import {
   PasswordManagerClient,
   PureCrypto,
   UserId as SdkUserId,
+  WrappedAccountCryptographicState,
 } from "@bitwarden/sdk-internal";
 
 import { orStopped } from "./restricted-export.download";
@@ -29,6 +37,8 @@ export type RestrictedExport = {
   kdf: { kdfType: number; iterations: number; memory: number | null; parallelism: number | null };
   key: string;
   privateKey: string;
+  /** Every account key. Older servers leave it out: then the account has V1 keys. */
+  accountKeys?: unknown;
   /** keyring/1 envelope of the user key, when the account has a keyring wrap (Krotri). */
   keyringUserKey?: string | null;
   keyringKeyVersion?: number | null;
@@ -219,6 +229,52 @@ function sdkKdf({ kdfType, iterations, memory, parallelism }: RestrictedExport["
   throw new Error("Unsupported KDF");
 }
 
+function accountState(data: RestrictedExport): WrappedAccountCryptographicState {
+  return requireHostedAccountKeys(
+    data.accountKeys == null
+      ? { V1: { private_key: data.privateKey as SdkEncString } }
+      : new PrivateKeysResponseModel(data.accountKeys).toWrappedAccountCryptographicState(),
+  );
+}
+
+/** Opens the account keys in `client` with the user key. Throws unless all of them belong to it. */
+function initializeClient(
+  data: RestrictedExport,
+  userKey: Uint8Array,
+  client: PasswordManagerClient,
+): Promise<void> {
+  return client.crypto().initialize_user_crypto({
+    userId: data.userId as unknown as SdkUserId,
+    email: data.email,
+    kdfParams: sdkKdf(data.kdf),
+    accountCryptographicState: accountState(data),
+    method: { decryptedKey: { decrypted_user_key: Utils.fromBufferToB64(userKey) } },
+  });
+}
+
+/**
+ * In the hosted build, throws unless the opened user key and the account keys are V2 keys and belong
+ * together. `newClient` makes a throwaway SDK client for that.
+ */
+export async function requireExportKeys(
+  data: RestrictedExport,
+  userKey: Uint8Array,
+  newClient: () => Promise<PasswordManagerClient>,
+): Promise<void> {
+  if (KY_BRAND.id !== "krotri") {
+    return;
+  }
+  requireV2UserKey(userKey);
+  const client = await newClient();
+  try {
+    await initializeClient(data, userKey, client);
+  } catch {
+    throw new IncompleteAccountKeysError(); // The SDK and the response model have their own errors.
+  } finally {
+    client.free();
+  }
+}
+
 /** Unwraps the user key with the master password, in the browser. Throws on a wrong password. */
 export function unlockRestrictedExport(data: RestrictedExport, masterPassword: string): Uint8Array {
   // Salt as MasterPasswordService.emailToSalt.
@@ -231,19 +287,54 @@ export function unlockRestrictedExport(data: RestrictedExport, masterPassword: s
   );
 }
 
+/** Whether an encrypted value opens with this item's own key, or the user key if it has none. */
+function opensWith(itemKey: unknown, userKey: Uint8Array): (value: string) => boolean {
+  return (value) => {
+    let key = userKey;
+    try {
+      key =
+        typeof itemKey === "string" ? PureCrypto.unwrap_symmetric_key(itemKey, userKey) : userKey;
+      PureCrypto.symmetric_decrypt_string(value, key);
+      return true;
+    } catch {
+      return false;
+    } finally {
+      if (key !== userKey) {
+        key.fill(0);
+      }
+    }
+  };
+}
+
 /**
  * Counts the encrypted values of an item that are not in its decrypted `view`: the SDK leaves out,
  * or blanks, a single value that does not open, and says nothing.
  */
-function lostValues(source: unknown, view: unknown, key = ""): number {
+function lostValues(
+  source: unknown,
+  view: unknown,
+  opens: (value: string) => boolean,
+  key = "",
+): number {
   if (typeof source === "string") {
+    if (source.startsWith("7.")) {
+      // A V2 value, whatever follows: a damaged one is lost too. V2 values are padded, so only
+      // opening one tells an empty text. An item always has a name.
+      if (view == null || (view === "" && key === "name")) {
+        return 1;
+      }
+      return (view !== "" && view !== source) || opens(source) ? 0 : 1;
+    }
+    // V1 values have parts between bars.
     const encrypted = /^\d\.[^|]+\|([^|]+)/.exec(source);
     if (encrypted == null || view === source) {
       return 0;
     }
-    // One block can be an empty text; an item always has a name.
-    const empty = view === "" && key !== "name" && encrypted[1].length <= 24;
-    return view == null || (view === "" && !empty) ? 1 : 0;
+    if (view !== "") {
+      return view == null ? 1 : 0;
+    }
+    // An item always has a name. One block can be an empty text.
+    return key !== "name" && encrypted[1].length <= 24 ? 0 : 1;
   }
   if (source == null || typeof source !== "object") {
     return 0;
@@ -251,7 +342,7 @@ function lostValues(source: unknown, view: unknown, key = ""): number {
   const values = view as Record<string, unknown> | null | undefined;
   return Object.entries(source)
     .filter(([name]) => !["key", "attachments", "uriChecksum", "data"].includes(name))
-    .reduce((sum, [name, value]) => sum + lostValues(value, values?.[name], name), 0);
+    .reduce((sum, [name, value]) => sum + lostValues(value, values?.[name], opens, name), 0);
 }
 
 /**
@@ -267,13 +358,7 @@ export async function decryptRestrictedExport(
   userKey: Uint8Array,
   client: PasswordManagerClient,
 ): Promise<{ json: string; trashed: number; files: ReadableFile[]; unopened: string[] }> {
-  await client.crypto().initialize_user_crypto({
-    userId: data.userId as unknown as SdkUserId,
-    email: data.email,
-    kdfParams: sdkKdf(data.kdf),
-    accountCryptographicState: { V1: { private_key: data.privateKey as SdkEncString } },
-    method: { decryptedKey: { decrypted_user_key: Utils.fromBufferToB64(userKey) } },
-  });
+  await initializeClient(data, userKey, client);
 
   const doc = { encrypted: false, folders: [] as FolderWithIdExport[], items: [] as unknown[] };
   const files: ReadableFile[] = [];
@@ -344,7 +429,7 @@ export async function decryptRestrictedExport(
     exported.add(id);
 
     const name = plain(view.name) || `Item ${id}`;
-    const lost = lostValues(source, sdkView);
+    const lost = lostValues(source, sdkView, opensWith(source.key, userKey));
     if (lost > 0) {
       unopened.push(`${name}: ${lost} field(s)`);
     }

@@ -11,6 +11,7 @@ import { BillingApiServiceAbstraction } from "@bitwarden/common/billing/abstract
 import { ProductTierType } from "@bitwarden/common/billing/enums";
 import { ConfigService } from "@bitwarden/common/platform/abstractions/config/config.service";
 import { I18nService } from "@bitwarden/common/platform/abstractions/i18n.service";
+import { KY_BRAND, kyBrandFor } from "@bitwarden/common/platform/theming/ky-brand";
 import { FakeGlobalStateProvider } from "@bitwarden/common/spec";
 import { UserId } from "@bitwarden/common/types/guid";
 import {
@@ -22,6 +23,11 @@ import {
 import { GlobalStateProvider } from "@bitwarden/state";
 
 import { OrgSwitcherComponent } from "./org-switcher.component";
+
+jest.mock("@bitwarden/common/platform/theming/ky-brand", () => {
+  const actual = jest.requireActual("@bitwarden/common/platform/theming/ky-brand");
+  return { ...actual, KY_BRAND: { ...actual.kyBrandFor("ky") } };
+});
 
 Object.defineProperty(window, "matchMedia", {
   writable: true,
@@ -74,6 +80,8 @@ describe("OrgSwitcherComponent", () => {
     }).compileComponents();
   });
 
+  afterEach(() => Object.assign(KY_BRAND, kyBrandFor("ky")));
+
   function render(hideNewButton = false, version: SideNavVersion = "default"): void {
     fixture = TestBed.createComponent(OrgSwitcherComponent);
     const sideNavService = TestBed.inject(SideNavService);
@@ -115,6 +123,14 @@ describe("OrgSwitcherComponent", () => {
 
   it("hides the New organization item when the VFO1 foundation flag is on", () => {
     vfo1Enabled = true;
+
+    render();
+
+    expect(newOrganizationItem()).toBeUndefined();
+  });
+
+  it("hides the New organization item on hosted", () => {
+    Object.assign(KY_BRAND, kyBrandFor("krotri"));
 
     render();
 

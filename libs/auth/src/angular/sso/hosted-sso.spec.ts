@@ -15,6 +15,7 @@ import { InternalPolicyService } from "@bitwarden/common/admin-console/abstracti
 import { AccountService } from "@bitwarden/common/auth/abstractions/account.service";
 import { DevicesApiServiceAbstraction } from "@bitwarden/common/auth/abstractions/devices-api.service.abstraction";
 import { SsoLoginServiceAbstraction } from "@bitwarden/common/auth/abstractions/sso-login.service.abstraction";
+import { AuthResult } from "@bitwarden/common/auth/models/domain/auth-result";
 import { SsoPreValidateResponse } from "@bitwarden/common/auth/models/response/sso-pre-validate.response";
 import { OrganizationInviteService } from "@bitwarden/common/auth/organization-invite";
 import { PasswordPreloginService } from "@bitwarden/common/auth/password-prelogin";
@@ -240,6 +241,7 @@ describe("Hosted Krotri SSO-first flow", () => {
   describe("SsoComponent", () => {
     // The Ky build sets no hook; a test sets the Krotri keyring start.
     let keyringAuthorizeUrl: SsoComponentService["keyringAuthorizeUrl"];
+    let hostedLogIn: SsoComponentService["hostedLogIn"];
 
     function setupSso(hostedSsoOnly: boolean, queryParams: Params = {}) {
       const router = mock<Router>();
@@ -310,7 +312,7 @@ describe("Hosted Krotri SSO-first flow", () => {
           { provide: ToastService, useValue: mock<ToastService>() },
           {
             provide: SsoComponentService,
-            useValue: mock<SsoComponentService>({ keyringAuthorizeUrl }),
+            useValue: mock<SsoComponentService>({ keyringAuthorizeUrl, hostedLogIn }),
           },
           { provide: LoginSuccessHandlerService, useValue: mock<LoginSuccessHandlerService>() },
           { provide: KeyConnectorService, useValue: mock<KeyConnectorService>() },
@@ -386,6 +388,57 @@ describe("Hosted Krotri SSO-first flow", () => {
       expect(router.navigate).toHaveBeenCalledWith(["/login"], {
         queryParams: { sso_failed: "1" },
         replaceUrl: true,
+      });
+    });
+
+    describe("the token request", () => {
+      const callback = { code: "abc", state: "expected-state" };
+      const refused = new Error("refused");
+      const failed = [["/login"], { queryParams: { sso_failed: "1" }, replaceUrl: true }];
+
+      async function complete(hook: SsoComponentService["hostedLogIn"], hosted = true) {
+        hostedLogIn = hook;
+        const { fixture, router } = setupSso(hosted, callback);
+        hostedLogIn = undefined;
+        Object.assign(router, { routeReuseStrategy: {} });
+        const logIn = jest.mocked(TestBed.inject(LoginStrategyServiceAbstraction).logIn);
+        logIn.mockRejectedValue(refused);
+        fixture.detectChanges();
+        await fixture.whenStable();
+        return { router, logIn };
+      }
+
+      it("goes to the login page when it is refused and there is no hook", async () => {
+        const { router, logIn } = await complete(undefined);
+        expect(logIn).toHaveBeenCalledTimes(1);
+        expect(router.navigate).toHaveBeenCalledWith(...failed);
+      });
+
+      it("is the hook's to send, and again with the same code", async () => {
+        const { router, logIn } = await complete(async (attempt) => {
+          await expect(attempt()).rejects.toBe(refused);
+          return attempt();
+        });
+        expect(logIn).toHaveBeenCalledTimes(2);
+        expect(logIn.mock.calls[1][0]).toBe(logIn.mock.calls[0][0]);
+        expect(router.navigate).toHaveBeenCalledWith(...failed);
+      });
+
+      it("goes nowhere when the hook has shown its own page", async () => {
+        const { router } = await complete(async () => undefined);
+        expect(router.navigate).not.toHaveBeenCalled();
+        expect(TestBed.inject(LoginSuccessHandlerService).run).not.toHaveBeenCalled();
+        expect(TestBed.inject(ToastService).showToast).not.toHaveBeenCalled();
+      });
+
+      it.each([
+        ["the hook leaves it to the page", true, (attempt: () => Promise<AuthResult>) => attempt()],
+        ["the build is self-hosted", false, undefined],
+      ])("shows the reason in a toast when %s", async (_name, hosted, hook) => {
+        await complete(hook, hosted);
+        expect(TestBed.inject(ToastService).showToast).toHaveBeenCalledWith(
+          expect.objectContaining({ variant: "error", message: refused.message }),
+        );
       });
     });
 

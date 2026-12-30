@@ -34,6 +34,21 @@ const viewports = {
 const masterPassword = (page) =>
   page.getByRole("textbox", { name: "Master password * (required)", exact: true });
 
+// The hosted build opens only accounts with V2 keys. The gallery server leaves the choice at sign-up
+// to the client, so turn that on in the server's answer.
+async function newContext(browser, options) {
+  const context = await browser.newContext(options);
+  if (krotri) {
+    await context.route("**/api/config", async (route) => {
+      const response = await route.fetch();
+      const config = await response.json();
+      config.featureStates = { ...config.featureStates, "pm-27278-v2-password-registration": true };
+      await route.fulfill({ response, json: config });
+    });
+  }
+  return context;
+}
+
 async function signUp(page, email, password) {
   await page.goto("/#/signup");
   await page.getByLabel(/Email address/).fill(email);
@@ -87,11 +102,10 @@ async function checkIllustration(page, scheme) {
   await expect(outline).toHaveCSS("fill", `rgb(${rgbOf(theme[scheme]).join(", ")})`);
 }
 
-const codeNotice = `Code not verified: you're trusting ${own.suite}'s server for this page.`;
 const licence = `© ${new Date().getFullYear()} · GPL-3.0 License`;
 
 // Every page's legal footer (owner, 21 Dec 2026): EULA · Privacy Policy (Krotri), the operator
-// line, then the hosted "Code not verified" notice; no licence, copyright or rule above it.
+// line; no licence, copyright or rule above it.
 async function checkLegalFooter(page) {
   const footer = page.locator("ky-legal-footer .ky-legal-footer");
   await expect(footer).toHaveCount(1);
@@ -99,16 +113,11 @@ async function checkLegalFooter(page) {
   const parts = await footer.evaluate((el) =>
     [...el.children].map((child) => [...child.classList].find((c) => c.startsWith("ky-"))),
   );
-  expect(parts).toEqual(
-    krotri ? ["ky-legal-links", "ky-legal-line", "ky-code-notice"] : ["ky-legal-line"],
-  );
+  expect(parts).toEqual(krotri ? ["ky-legal-links", "ky-legal-line"] : ["ky-legal-line"]);
   await expect(footer.locator(".ky-legal-line")).toHaveText(own.strings.operatorLine);
   if (krotri) {
     await expect(footer.locator(".ky-legal-links a")).toHaveText(["EULA", "Privacy Policy"]);
-    await expect(footer.locator(".ky-code-notice")).toHaveText(codeNotice);
-    await expect(footer.locator(".ky-code-notice")).toBeVisible();
   }
-  await expect(page.locator(".ky-code-notice")).toHaveCount(krotri ? 1 : 0);
   expect(await footer.textContent()).not.toMatch(/©|License|GPL/);
   // ky-ui's size and spacing; no divider rule above the footer.
   const style = await footer.evaluate((el) => {
@@ -173,7 +182,7 @@ async function shot(page, label) {
 for (const scheme of ["light", "dark"]) {
   for (const [width, viewport] of Object.entries(viewports)) {
     test(`${own.brand} ${scheme} ${width}`, async ({ browser }) => {
-      const context = await browser.newContext({ colorScheme: scheme, viewport });
+      const context = await newContext(browser, { colorScheme: scheme, viewport });
       const page = await context.newPage();
       const label = `${own.brand}-${scheme}-${width}`;
 
@@ -252,6 +261,14 @@ for (const scheme of ["light", "dark"]) {
       expect(unpainted).toEqual([]);
       await shot(page, `${label}-appearance`);
 
+      // What a browser user trusts is said here, with the encryption settings, and on no page else.
+      await page.goto("/#/settings/security/security-keys");
+      await expect(page.getByTestId("ky-trust-text")).toContainText(
+        `you trust ${krotri ? "Krotri's" : "this"} server`,
+      );
+      await checkBrand(page, scheme);
+      await shot(page, `${label}-keys`);
+
       await page.goto("/#/reports");
       await expect(page.getByRole("heading", { name: "Reports", level: 1 })).toBeVisible();
       await checkIllustration(page, scheme);
@@ -271,7 +288,7 @@ for (const scheme of ["light", "dark"]) {
 // Hosted Krotri loads no website icons: each icon request names a saved site's domain. The Ky
 // build does load one, which shows this check would see an icon request if Krotri made it.
 test(`${own.brand} website icons`, async ({ browser }) => {
-  const context = await browser.newContext({ viewport: viewports.desktop });
+  const context = await newContext(browser, { viewport: viewports.desktop });
   const page = await context.newPage();
   const iconRequests = [];
   page.on("request", (req) => {
@@ -313,7 +330,7 @@ test(`${own.brand} website icons`, async ({ browser }) => {
 // The hosted Krotri service keeps no password hints, so its build offers no field and sends none,
 // at sign-up and at a password change alike. Ky keeps the hint: field, link and page.
 test(`${own.brand} password hints`, async ({ browser }) => {
-  const context = await browser.newContext({ viewport: viewports.desktop });
+  const context = await newContext(browser, { viewport: viewports.desktop });
   const page = await context.newPage();
   const email = `gallery-password-${Date.now()}@example.com`;
   const hintField = page.locator('[formcontrolname="newPasswordHint"]');
@@ -372,7 +389,7 @@ test(`${own.brand} password hints`, async ({ browser }) => {
   expect(await hintSent("/accounts/password")).toBe(krotri ? "" : "second hint");
   await context.close();
 
-  const signedOut = await browser.newContext({ viewport: viewports.desktop });
+  const signedOut = await newContext(browser, { viewport: viewports.desktop });
   const visitor = await signedOut.newPage();
   await visitor.goto("/#/hint");
   if (krotri) {
