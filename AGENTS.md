@@ -16,6 +16,11 @@ KyVault web vault: the Angular client for KyVault-backend, retaining upstream si
 - The hosted Krotri build offers no master password hint and sends none: no field in the password
   forms, no link on sign-in, no `/hint` page. Ky keeps all three. `input-password.component.spec.ts`
   and the brand gallery's `password hints` test prove it for each flavour.
+- The hosted Krotri build has no sign-up, trial or browser-extension page: `notOnHosted` in
+  `oss-routing.module.ts` sends those addresses to sign-in, and `oss-routing.module.spec.ts` proves
+  it, together with the invitation, SSO and recovery addresses that must keep working. The brand
+  gallery therefore signs in to Krotri with a recorded account (`brand-gallery/test-account.json`,
+  public password, for tests only) and answers the identity provider's part itself.
 - No picture or file of another product goes into a build: `brand-gallery/check-build.mjs` fails when
   a merge brings one back. `favicon.ico` is our own mark (`src/favicon.ico`, for Krotri
   `src/favicon-krotri.ico`). `apps/web/brand.js` gives the Krotri start page a description and a
