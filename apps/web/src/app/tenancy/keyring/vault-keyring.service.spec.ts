@@ -31,6 +31,7 @@ import {
 import { MessagingService } from "@bitwarden/common/platform/abstractions/messaging.service";
 import { PlatformUtilsService } from "@bitwarden/common/platform/abstractions/platform-utils.service";
 import { SdkClientFactory } from "@bitwarden/common/platform/abstractions/sdk/sdk-client-factory";
+import { Utils } from "@bitwarden/common/platform/misc/utils";
 import {
   encodeBytes,
   handoffTranscript,
@@ -452,6 +453,48 @@ wasm("Vault keyring unlock (real X-Wing WASM, real SDK, real ApiService)", () =>
     expect(t.server.state.calls.some((c) => c.url.endsWith("/initialize"))).toBe(false);
     expect(t.cryptoState.setAccountCryptographicState).not.toHaveBeenCalled();
     expect(t.unlock.unlockWithDecryptedUserKey).not.toHaveBeenCalled();
+  });
+
+  it("clears the new user key when the set-up fails after it was made", async () => {
+    const t = setup();
+    const client = newSdkClient();
+    const { userKey, userKeyId, accountCryptographicState } = client.crypto().make_account_keys();
+    const made = { userKey, userKeyId, accountCryptographicState, accountKeys: "not JSON" };
+    jest.spyOn(client, "crypto").mockReturnValue({ make_account_keys: () => made } as never);
+    jest.spyOn(TestBed.inject(SdkClientFactory), "createSdkClient").mockResolvedValue(client);
+    const decode = jest.spyOn(Utils, "fromB64ToArray");
+    await signInThrough(t, crypto.getRandomValues(new Uint8Array(32)));
+
+    await expect(t.service.land(userId, false)).resolves.toEqual({
+      kind: "locked",
+      code: "setup_failed",
+    });
+    const decoded = decode.mock.calls.findIndex(([text]) => text === userKey);
+    expect(decode.mock.results[decoded].value).toEqual(new Uint8Array(69));
+    expect(t.server.state.calls.some((c) => c.url.endsWith("/initialize"))).toBe(false);
+  });
+
+  it("decodes no new user key when the SDK client can't be released", async () => {
+    const t = setup();
+    const client = newSdkClient();
+    const makeKeys = jest.fn(() => client.crypto().make_account_keys());
+    const failing = {
+      crypto: () => ({ make_account_keys: makeKeys }),
+      free: () => {
+        client.free();
+        throw new Error("release failed");
+      },
+    };
+    jest
+      .spyOn(TestBed.inject(SdkClientFactory), "createSdkClient")
+      .mockResolvedValue(failing as never);
+    const decode = jest.spyOn(Utils, "fromB64ToArray");
+    await signInThrough(t, crypto.getRandomValues(new Uint8Array(32)));
+
+    await expect(t.service.land(userId, false)).resolves.toMatchObject({ kind: "locked" });
+    const { userKey } = makeKeys.mock.results[0].value;
+    expect(decode.mock.calls.some(([text]) => text === userKey)).toBe(false);
+    expect(t.server.state.calls.some((c) => c.url.endsWith("/initialize"))).toBe(false);
   });
 
   it("stays locked and sends no other kind of keys when the server refuses the V2 keys", async () => {

@@ -493,10 +493,11 @@ export class VaultKeyringService {
 
   /** The SDK makes every key. */
   private async makeAccountKeys({ kek, binding }: Opened): Promise<NewAccountKeys> {
-    return this.withOwnClient(async (client) => {
-      const made = client.crypto().make_account_keys();
-      const userKey = requireV2UserKey(new Uint8Array(Utils.fromB64ToArray(made.userKey)));
-      const envelope = await sealEnvelope(kek, wrapContext(binding, 1), userKey);
+    // The client is gone before the key is decoded, so a failing release leaves no key bytes behind.
+    const made = await this.withOwnClient(async (client) => client.crypto().make_account_keys());
+    const userKey = Utils.fromB64ToArray(made.userKey);
+    try {
+      const envelope = await sealEnvelope(kek, wrapContext(binding, 1), requireV2UserKey(userKey));
       return {
         userKey,
         state: requireV2AccountKeys(made.accountCryptographicState),
@@ -507,7 +508,11 @@ export class VaultKeyringService {
           accountKeys: JSON.parse(made.accountKeys),
         },
       };
-    });
+    } catch (e) {
+      // The caller clears the key only when it gets one.
+      userKey.fill(0);
+      throw e;
+    }
   }
 
   /** D3, after the master-password unlock: seal the user key in memory and add the wrap. */
