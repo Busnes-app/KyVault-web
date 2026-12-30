@@ -18481,5 +18481,11 @@
   },
   "kyStepUpContent": {
     "message": "This can't be undone. Sign in again with your authenticator code, push approval or passkey to continue."
+  },
+  "kyOldKitTitle": {
+    "message": "Your recovery kit no longer works"
+  },
+  "kyOldKitContent": {
+    "message": "Your encryption key was changed, so your old recovery kit can't open your vault any more. Throw away the printed page and delete any saved copy. Then sign in again and save a new kit under Settings, Security."
   }
 }

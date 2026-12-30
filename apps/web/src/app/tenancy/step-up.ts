@@ -3,7 +3,7 @@ import { DialogService } from "@bitwarden/components";
 
 /**
  * Hosted KyVault (KyVault-backend `src/api/core/step_up.rs`) refuses a permanent delete, an
- * attachment delete or a purge with `400 { kyStepUp: { challenge } }` until the user signs in
+ * attachment delete, a purge or signing out everywhere with `400 { kyStepUp: { challenge } }` until the user signs in
  * again at KyIdentity with a second factor. The grant is bound to that one request and spent once,
  * so the request is replayed unchanged with the challenge in this header.
  */
