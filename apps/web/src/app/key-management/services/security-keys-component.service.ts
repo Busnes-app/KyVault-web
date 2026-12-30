@@ -6,6 +6,7 @@ import { AccountService } from "@bitwarden/common/auth/abstractions/account.serv
 import { getUserId } from "@bitwarden/common/auth/services/account.service";
 import { DeviceTrustServiceAbstraction } from "@bitwarden/common/key-management/device-trust/abstractions/device-trust.service.abstraction";
 import { KeyConnectorService } from "@bitwarden/common/key-management/key-connector/abstractions/key-connector.service";
+import { KY_BRAND } from "@bitwarden/common/platform/theming/ky-brand";
 
 import { UserKeyRotationService } from "../key-rotation/user-key-rotation.service";
 
@@ -37,6 +38,8 @@ export class SecurityKeysComponentService {
    *
    * The key rotation must also go through the SDK. See
    * {@link UserKeyRotationService.shouldUseSdkKeyRotation$}.
+   *
+   * The hosted server has no key rotation, so the hosted build doesn't offer it.
    */
   readonly showKeyRotation$: Observable<boolean> = this.activeUserId$.pipe(
     switchMap((userId) =>
@@ -59,7 +62,7 @@ export class SecurityKeysComponentService {
         const hasManagingKeyConnectorOrganization =
           usesKeyConnector && managingOrganization != null;
         const canRotate = hasMasterPassword || hasManagingKeyConnectorOrganization || hasTdeKeys;
-        return canRotate && useSdkKeyRotation;
+        return KY_BRAND.id !== "krotri" && canRotate && useSdkKeyRotation;
       },
     ),
   );
