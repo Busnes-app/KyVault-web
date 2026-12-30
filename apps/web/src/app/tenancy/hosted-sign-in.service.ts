@@ -12,12 +12,21 @@ export const WAIT_MS = 3 * 60_000;
 /** Marks a tab whose sign-in was given up while its request was on its way. */
 const LEFT_KEY = "ky-hosted-sign-in-left";
 
-export type HostedSignInNotice = "waiting" | "late" | "unverified";
+/**
+ * KyIdentity answers `access_denied` for both, and the server passes its text on without a code of
+ * its own. A text that is neither of these goes to the caller, which shows it.
+ */
+const DENIED = "SSO authorization failed: access_denied, ";
+const CANCELLED = DENIED + "Keyring handoff was cancelled";
+const NO_ACCESS = DENIED + "You do not have access to this application.";
+
+export type HostedSignInNotice = "waiting" | "late" | "unverified" | "no_access";
 
 /**
  * The first sign-in of a new person can be faster than their organisation, which reaches Vault a
  * little later. The server says so (`org_not_ready`) and keeps the sign-in open, so the same token
- * request is sent again until it works. Every other refusal is the caller's, as without this.
+ * request is sent again until it works. A sign-in the person cancelled ends on the login page
+ * without a message. Every other refusal without a page here is the caller's, as without this.
  */
 @Injectable({ providedIn: "root" })
 export class HostedSignInService {
@@ -42,6 +51,18 @@ export class HostedSignInService {
         const reason = error instanceof ErrorResponse ? error.kyError : undefined;
         if (reason === "email_not_verified") {
           await this.show("unverified");
+          return undefined;
+        }
+        const message = error instanceof ErrorResponse ? (error.message ?? "") : "";
+        if (message === CANCELLED) {
+          await this.router.navigate(["/login"], {
+            queryParams: { sso_failed: "1" },
+            replaceUrl: true,
+          });
+          return undefined;
+        }
+        if (message.startsWith(NO_ACCESS)) {
+          await this.show("no_access");
           return undefined;
         }
         if (reason !== "org_not_ready" && !(waiting && passing(error))) {

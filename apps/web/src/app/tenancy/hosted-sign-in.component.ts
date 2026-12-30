@@ -11,7 +11,7 @@ import {
 import { HostedSignInService } from "./hosted-sign-in.service";
 import { KEYRING_ORIGIN, keyringExpected } from "./keyring/vault-keyring.service";
 
-/** What a new person sees while their vault is not there yet, or their address is unconfirmed. */
+/** What a person sees while their vault is not there yet, or why they cannot sign in to it. */
 @Component({
   selector: "ky-hosted-sign-in",
   imports: [ButtonModule, LinkModule, TypographyModule, RouterLink],
@@ -39,6 +39,16 @@ import { KEYRING_ORIGIN, keyringExpected } from "./keyring/vault-keyring.service
           <a bitLink routerLink="/login">Sign in again</a>
         </p>
       }
+      @case ("no_access") {
+        <p bitTypography="body1" role="alert">
+          Your Krotri Account doesn't have access to Vault. Ask your administrator for access, then
+          sign in again.
+        </p>
+        <a bitButton buttonType="primary" block routerLink="/login">Sign in again</a>
+        <p class="tw-text-center tw-mt-3">
+          <a bitLink [href]="account">Open Krotri Account</a>
+        </p>
+      }
     }
   `,
 })
@@ -48,8 +58,11 @@ export class HostedSignInComponent implements OnInit, OnDestroy {
   protected readonly account = keyringExpected(inject(KEYRING_ORIGIN)).issuer;
 
   ngOnInit(): void {
-    if (this.signIn.notice() === "unverified") {
+    const notice = this.signIn.notice();
+    if (notice === "unverified") {
       this.layout.setAnonLayoutWrapperData({ pageTitle: "Confirm your email address" });
+    } else if (notice === "no_access") {
+      this.layout.setAnonLayoutWrapperData({ pageTitle: "You don't have access to Vault" });
     }
   }
 
