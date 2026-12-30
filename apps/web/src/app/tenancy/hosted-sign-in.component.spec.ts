@@ -51,6 +51,15 @@ describe("HostedSignInComponent", () => {
     });
   });
 
+  it("says that the account has no access to Vault and whom to ask", () => {
+    const { page, links } = open("no_access");
+    expect(page.querySelector("[role=alert]")?.textContent).toContain("Ask your administrator");
+    expect(links()).toEqual(["/login", "https://id.krotri.test"]);
+    expect(layout.setAnonLayoutWrapperData).toHaveBeenCalledWith({
+      pageTitle: "You don't have access to Vault",
+    });
+  });
+
   it("ends the sign-in when the page is left", () => {
     const { fixture } = open("waiting");
     expect(leave).not.toHaveBeenCalled();

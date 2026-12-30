@@ -19,12 +19,15 @@ import {
 class BlankComponent {}
 
 /** The server's body for a refused sign-in, as `ErrorResponse` gets it from the token request. */
-const refusal = (status: number, ky_error?: string) =>
+const refusal = (status: number, ky_error?: string, message = "No.") =>
   new ErrorResponse(
-    { error: "", error_description: "", ErrorModel: { Message: "No." }, ky_error },
+    { error: "", error_description: "", errorModel: { message, object: "error" }, ky_error },
     status,
     true,
   );
+/** What KyIdentity sent back instead of a code, in the server's words. */
+const denied = (text: string, code = "access_denied") =>
+  refusal(400, undefined, `SSO authorization failed: ${code}, ${text}`);
 const signedIn = new AuthResult();
 
 describe("HostedSignInService", () => {
@@ -183,11 +186,33 @@ describe("HostedSignInService", () => {
     expect(attempt).toHaveBeenCalledTimes(1);
   });
 
+  it("ends a cancelled sign-in on the login page, with no error for the caller to show", async () => {
+    const attempt = jest.fn().mockRejectedValue(denied("Keyring handoff was cancelled"));
+    await expect(service.logIn(attempt)).resolves.toBeUndefined();
+    expect(attempt).toHaveBeenCalledTimes(1);
+    expect(service.notice()).toBeNull();
+    expect(router.url).toBe("/login?sso_failed=1");
+  });
+
+  it.each([
+    "You do not have access to this application. Ask an administrator for access",
+    "You do not have access to this application. You can request it from your Krotri Account dashboard",
+  ])("tells a person without access to Vault why: %s", async (text) => {
+    const attempt = jest.fn().mockRejectedValue(denied(text));
+    await expect(service.logIn(attempt)).resolves.toBeUndefined();
+    expect(attempt).toHaveBeenCalledTimes(1);
+    expect(service.notice()).toBe("no_access");
+    expect(router.url).toBe("/" + HOSTED_SIGN_IN_ROUTE);
+  });
+
   // Suspended, removed and erased people, and servers without these answers.
   it.each([
     ["a plain refusal", refusal(403)],
     ["a plain bad request", refusal(400)],
     ["another reason", refusal(403, "something_else")],
+    ["access denied for a reason it does not know", denied("Something new")],
+    ["access denied without a reason", denied("")],
+    ["another answer of the sign-in", denied("Sign-in is required", "login_required")],
     ["a server error", refusal(502)],
     ["a lost connection", new TypeError("Failed to fetch")],
   ])("leaves %s to the caller, without a page", async (_name, error) => {
