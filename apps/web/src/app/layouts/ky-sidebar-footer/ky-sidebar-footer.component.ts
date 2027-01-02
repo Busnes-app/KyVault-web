@@ -6,6 +6,7 @@ import { filter, map, startWith } from "rxjs";
 
 import { LogoutService } from "@bitwarden/auth/common";
 import { AccountService } from "@bitwarden/common/auth/abstractions/account.service";
+import { ConfigService } from "@bitwarden/common/platform/abstractions/config/config.service";
 import { PlatformUtilsService } from "@bitwarden/common/platform/abstractions/platform-utils.service";
 import {
   KyAboutTriggerComponent,
@@ -88,6 +89,7 @@ const LICENSE_LABEL = `© ${new Date().getFullYear()} · GPL-3.0 License`;
         <ky-about-trigger
           [label]="licenseLabel"
           [version]="(version$ | async) ?? undefined"
+          [serverSourceUrl]="serverSourceUrl$ | async"
         ></ky-about-trigger>
       </footer>
     </div>
@@ -100,6 +102,9 @@ export class KySidebarFooterComponent {
   private readonly router = inject(Router);
   private readonly platformUtilsService = inject(PlatformUtilsService);
   protected readonly version$ = this.platformUtilsService.getApplicationVersion();
+  protected readonly serverSourceUrl$ = inject(ConfigService).serverConfig$.pipe(
+    map((config) => config?.server?.url),
+  );
   protected readonly licenseLabel = LICENSE_LABEL;
 
   protected readonly account = toSignal(this.accountService.activeAccount$);

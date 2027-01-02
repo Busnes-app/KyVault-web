@@ -20,13 +20,13 @@ const DENIED = "SSO authorization failed: access_denied, ";
 const CANCELLED = [DENIED + "Keyring handoff was cancelled", DENIED + "Sign-in was cancelled"];
 const NO_ACCESS = DENIED + "You do not have access to this application.";
 
-export type HostedSignInNotice = "waiting" | "late" | "unverified" | "no_access";
+export type HostedSignInNotice = "waiting" | "late" | "unverified" | "no_access" | "cancelled";
 
 /**
  * The first sign-in of a new person can be faster than their organisation, which reaches Vault a
  * little later. The server says so (`org_not_ready`) and keeps the sign-in open, so the same token
- * request is sent again until it works. A sign-in the person cancelled ends on the login page
- * without a message. Every other refusal without a page here is the caller's, as without this.
+ * request is sent again until it works. Every refusal without a page here is the caller's, as
+ * without this.
  */
 @Injectable({ providedIn: "root" })
 export class HostedSignInService {
@@ -55,10 +55,7 @@ export class HostedSignInService {
         }
         const message = error instanceof ErrorResponse ? (error.message ?? "") : "";
         if (CANCELLED.includes(message)) {
-          await this.router.navigate(["/login"], {
-            queryParams: { sso_failed: "1" },
-            replaceUrl: true,
-          });
+          await this.show("cancelled");
           return undefined;
         }
         if (message.startsWith(NO_ACCESS)) {

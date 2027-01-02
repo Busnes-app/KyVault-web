@@ -15,6 +15,7 @@ import { LogService } from "@bitwarden/common/platform/abstractions/log.service"
 import { DialogService, ToastService } from "@bitwarden/components";
 
 import { SharedModule } from "../../../shared";
+import { isStepUpCancelled } from "../../../tenancy/step-up";
 import { TenancyService, isHosted } from "../../../tenancy/tenancy.service";
 
 // FIXME(https://bitwarden.atlassian.net/browse/CL-764): Migrate to OnPush
@@ -57,6 +58,9 @@ export class DeauthorizeSessionsComponent {
       });
       await this.logoutService.logout(userId, "deauthorizedSessions");
     } catch (e) {
+      if (isStepUpCancelled(e)) {
+        return;
+      }
       this.logService.error(e);
       if (this.hosted()) {
         throw e; // `bitSubmit` shows it: there is no field here that could

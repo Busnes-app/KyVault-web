@@ -60,6 +60,16 @@ describe("HostedSignInComponent", () => {
     });
   });
 
+  it("says that the sign-in was cancelled and offers to try again", () => {
+    const { page, links } = open("cancelled");
+    expect(page.querySelector("[role=status]")?.textContent).toContain("You cancelled");
+    expect(page.querySelector("[role=alert]")).toBeNull();
+    expect(links()).toEqual(["/login"]);
+    expect(layout.setAnonLayoutWrapperData).toHaveBeenCalledWith({
+      pageTitle: "Sign-in cancelled",
+    });
+  });
+
   it("ends the sign-in when the page is left", () => {
     const { fixture } = open("waiting");
     expect(leave).not.toHaveBeenCalled();

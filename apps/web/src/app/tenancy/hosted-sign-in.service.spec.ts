@@ -187,13 +187,15 @@ describe("HostedSignInService", () => {
   });
 
   it.each(["Keyring handoff was cancelled", "Sign-in was cancelled"])(
-    "ends a cancelled sign-in on the login page, with no error to show: %s",
+    "says that a cancelled sign-in was cancelled, and does not start another: %s",
     async (text) => {
       const attempt = jest.fn().mockRejectedValue(denied(text));
       await expect(service.logIn(attempt)).resolves.toBeUndefined();
       expect(attempt).toHaveBeenCalledTimes(1);
-      expect(service.notice()).toBeNull();
-      expect(router.url).toBe("/login?sso_failed=1");
+      expect(service.notice()).toBe("cancelled");
+      expect(router.url).toBe("/" + HOSTED_SIGN_IN_ROUTE);
+      await jest.advanceTimersByTimeAsync(WAIT_MS);
+      expect(attempt).toHaveBeenCalledTimes(1);
     },
   );
 

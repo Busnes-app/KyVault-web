@@ -5,6 +5,8 @@ import { BehaviorSubject } from "rxjs";
 
 import { LogoutService } from "@bitwarden/auth/common";
 import { AccountService } from "@bitwarden/common/auth/abstractions/account.service";
+import { ConfigService } from "@bitwarden/common/platform/abstractions/config/config.service";
+import { ServerConfig } from "@bitwarden/common/platform/abstractions/config/server-config";
 import { I18nService } from "@bitwarden/common/platform/abstractions/i18n.service";
 import { PlatformUtilsService } from "@bitwarden/common/platform/abstractions/platform-utils.service";
 import { SideNavService } from "@bitwarden/components";
@@ -15,6 +17,8 @@ import { KyContentFooterComponent, KySidebarFooterComponent } from "./ky-sidebar
 // carries no licence or copyright (owner, 21 Dec 2026).
 describe("Ky shell footers", () => {
   const licence = `© ${new Date().getFullYear()} · GPL-3.0 License`;
+
+  const serverConfig$ = new BehaviorSubject<ServerConfig | null>(null);
 
   beforeEach(async () => {
     const platformUtils = mock<PlatformUtilsService>();
@@ -34,6 +38,7 @@ describe("Ky shell footers", () => {
         { provide: SideNavService, useValue: mock<SideNavService>() },
         { provide: PlatformUtilsService, useValue: platformUtils },
         { provide: I18nService, useValue: i18n },
+        { provide: ConfigService, useValue: { serverConfig$ } },
       ],
     }).compileComponents();
   });
@@ -50,6 +55,18 @@ describe("Ky shell footers", () => {
     expect(link?.type).toBe("button");
     expect(link?.textContent?.trim()).toBe(licence);
     expect(user!.compareDocumentPosition(link!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it("offers the connected server's source behind the licence line", async () => {
+    const url = "https://github.com/Busnes-app/KyVault-server/tree/1.38.0-ky.1";
+    const fixture = TestBed.createComponent(KySidebarFooterComponent);
+    fixture.detectChanges();
+    const link = () =>
+      fixture.nativeElement.querySelector(".ky-about-server-source") as HTMLAnchorElement | null;
+    expect(link()).toBeNull();
+    serverConfig$.next({ server: { name: "KyVault", url } } as ServerConfig);
+    fixture.detectChanges();
+    expect(link()?.href).toBe(url);
   });
 
   it("ends the main column with the legal footer and no licence", () => {

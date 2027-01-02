@@ -42,8 +42,10 @@ ARG NPM_COMMAND=dist:bit:selfhost
 ARG KY_BRAND=ky
 # Cache-busting tag for runtime-fetched locales; the publish workflow passes the commit SHA.
 ARG CACHE_TAG=
+# Full ID of the commit being built, for the "Source code" link; the publish workflow passes it.
+ARG KY_SOURCE_COMMIT=
 ENV NODE_OPTIONS=--max-old-space-size=6144
-RUN CACHE_TAG=${CACHE_TAG} KY_BRAND=${KY_BRAND} npm run ${NPM_COMMAND} && \
+RUN CACHE_TAG=${CACHE_TAG} KY_SOURCE_COMMIT=${KY_SOURCE_COMMIT} KY_BRAND=${KY_BRAND} npm run ${NPM_COMMAND} && \
     KY_BRAND=${KY_BRAND} node brand-gallery/check-build.mjs build
 
 ###############################################
