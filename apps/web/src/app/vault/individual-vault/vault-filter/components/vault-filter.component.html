@@ -1,48 +1,50 @@
-<div class="tw-border tw-border-solid tw-border-secondary-300 tw-rounded" data-testid="filters">
+<div
+  class="tw-mx-4 tw-py-2 tw-border-0 tw-border-b tw-border-solid tw-border-secondary-300"
+  data-testid="filters"
+>
   @if (!isLoaded) {
     <div class="tw-text-center tw-p-5">
-      <i class="bwi bwi-spinner bwi-spin" aria-hidden="true"></i>
+      <bit-icon name="bwi-spinner" class="bwi-spin" [ariaLabel]="'loading' | i18n"></bit-icon>
     </div>
   } @else {
-    <div>
-      <div
-        class="tw-bg-background-alt tw-border-0 tw-border-b tw-border-solid tw-border-secondary-100 tw-rounded-t tw-px-5 tw-py-2.5 tw-font-medium tw-uppercase"
-        data-testid="filters-header"
+    <div
+      class="tw-flex tw-items-center tw-justify-between tw-px-2 tw-mb-1 tw-text-xs tw-font-medium tw-text-muted tw-uppercase"
+      data-testid="filters-header"
+    >
+      {{ "filters" | i18n }}
+      <a
+        bitLink
+        href="https://bitwarden.com/help/searching-vault/"
+        target="_blank"
+        rel="noreferrer"
+        appA11yTitle="{{ 'learnMoreAboutSearchingYourVault' | i18n }}"
+        startIcon="bwi-question-circle"
       >
-        {{ "filters" | i18n }}
-        <a
-          bitLink
-          class="tw-float-right"
-          href="https://bitwarden.com/help/searching-vault/"
-          target="_blank"
-          rel="noreferrer"
-          appA11yTitle="{{ 'learnMoreAboutSearchingYourVault' | i18n }}"
-          startIcon="bwi-question-circle"
-        >
-        </a>
+      </a>
+    </div>
+    <div data-testid="filters-body">
+      <div class="tw-mb-2 tw-mx-1">
+        <bit-search
+          id="search"
+          placeholder="{{ searchPlaceholder | i18n }}"
+          [(ngModel)]="searchText"
+          (ngModelChange)="onSearchTextChanged($event)"
+          autocomplete="off"
+          (keydown.enter)="closeDrawer()"
+          [appAutofocus]="sideNav.isPushMode()"
+        />
       </div>
-      <div class="tw-p-5" data-testid="filters-body">
-        <div class="tw-mb-4">
-          <bit-search
-            id="search"
-            placeholder="{{ searchPlaceholder | i18n }}"
-            [(ngModel)]="searchText"
-            (ngModelChange)="onSearchTextChanged($event)"
-            autocomplete="off"
-            appAutofocus
-          />
+      @for (f of filtersList; track f) {
+        <div class="filter">
+          <app-filter-section
+            [activeFilter]="activeFilter"
+            [section]="f"
+            (filterSelected)="closeDrawer()"
+            [isCollectionFilter]="f === filters?.collectionFilter"
+          >
+          </app-filter-section>
         </div>
-        @for (f of filtersList; track f) {
-          <div class="filter">
-            <app-filter-section
-              [activeFilter]="activeFilter"
-              [section]="f"
-              [isCollectionFilter]="f === filters?.collectionFilter"
-            >
-            </app-filter-section>
-          </div>
-        }
-      </div>
+      }
     </div>
   }
 </div>

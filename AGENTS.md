@@ -11,6 +11,10 @@ KyVault web vault: the Angular client for KyVault-backend, retaining upstream si
 
 - Match the merged KyVault-backend API; UI feature visibility supplements server authorization.
 - Preserve supported single-tenant workflows and existing Ky themes.
+- The individual vault keeps search and filters under Vaults in the single left navigation.
+  The vault route supplies the template to the user layout through `VaultFilterSlot`. Keep one
+  instance as the drawer opens and closes, and remove it when leaving the vault. Verify both
+  flavours with the brand gallery.
 - The hosted Krotri build requests no website icons and offers no switch for them; the brand
   gallery's `website icons` test proves it for each flavour.
 - The hosted Krotri build offers no master password hint and sends none: no field in the password

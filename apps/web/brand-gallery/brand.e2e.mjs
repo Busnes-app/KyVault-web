@@ -234,6 +234,43 @@ async function checkFooter(page) {
   expect(Math.abs(gap)).toBeLessThan(40);
 }
 
+async function checkVaultFilters(page, label, phone) {
+  const filters = page.locator("bit-side-nav").getByTestId("filters");
+  const open = page.getByRole("button", { name: /Filters/ });
+  await expect(page.locator("main app-vault-filter")).toHaveCount(0);
+  await expect(page.getByTestId("filters")).toHaveCount(1);
+  if (phone) {
+    await expect(filters).toBeHidden();
+    await open.click();
+  }
+  const search = filters.getByRole("search").locator("input");
+  await expect(search).toBeVisible();
+  if (phone) {
+    await shot(page, `${label}-filters`);
+  }
+
+  await filters.getByText("Card", { exact: true }).click();
+  await expect(page).toHaveURL(/type=card/);
+  if (phone) {
+    await expect(filters).toBeHidden();
+    await open.click();
+  }
+  await expect(search).toHaveAttribute("placeholder", "Search cards");
+  await search.fill("gallery");
+  await expect(page).toHaveURL(/search=gallery/);
+  await expect(search).toBeVisible();
+  await search.press("Enter");
+  if (phone) {
+    await expect(filters).toBeHidden();
+    await open.click();
+    await expect(search).toHaveValue("gallery");
+    await search.press("Enter");
+    await expect(filters).toBeHidden();
+  } else {
+    await expect(search).toBeVisible();
+  }
+}
+
 async function shot(page, label) {
   // Let fonts and the vault list settle so screenshots are stable.
   await page.evaluate(() => document.fonts.ready);
@@ -303,9 +340,11 @@ for (const scheme of ["light", "dark"]) {
       await checkFooter(page);
       await checkIllustration(page, scheme);
       await shot(page, `${label}-vault`);
+      await checkVaultFilters(page, label, width === "phone");
 
       await page.goto("/#/settings/account");
       await expect(page.getByRole("heading", { name: "Settings" })).toBeVisible();
+      await expect(page.locator("app-vault-filter")).toHaveCount(0);
       await checkBrand(page, scheme);
       await checkFooter(page);
       await shot(page, `${label}-settings`);

@@ -1,6 +1,15 @@
 // FIXME: Update this file to be type safe and remove this and next line
 // @ts-strict-ignore
-import { Component, computed, inject, input, InjectionToken, Injector, Input } from "@angular/core";
+import {
+  Component,
+  computed,
+  inject,
+  input,
+  InjectionToken,
+  Injector,
+  Input,
+  output,
+} from "@angular/core";
 import { toObservable, toSignal } from "@angular/core/rxjs-interop";
 import { firstValueFrom, Observable } from "rxjs";
 import { map, switchMap } from "rxjs/operators";
@@ -30,6 +39,7 @@ export class VaultFilterSectionComponent {
   // FIXME(https://bitwarden.atlassian.net/browse/CL-903): Migrate to Signals
   // eslint-disable-next-line @angular-eslint/prefer-signals
   @Input() activeFilter: VaultFilter;
+  readonly filterSelected = output<void>();
   readonly section = input.required<VaultFilterSection>();
 
   /** Whether this section is the collection filter (enables coachmark) */
@@ -99,6 +109,7 @@ export class VaultFilterSectionComponent {
     }
 
     await this.section().action(filterNode);
+    this.filterSelected.emit();
   }
 
   onEdit(filterNode: TreeNode<VaultFilterType>) {

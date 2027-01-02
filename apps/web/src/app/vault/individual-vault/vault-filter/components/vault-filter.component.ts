@@ -30,7 +30,7 @@ import { CipherType } from "@bitwarden/common/vault/enums";
 import { TreeNode } from "@bitwarden/common/vault/models/domain/tree-node";
 import { RestrictedItemTypesService } from "@bitwarden/common/vault/services/restricted-item-types.service";
 import { CipherViewLikeUtils } from "@bitwarden/common/vault/utils/cipher-view-like-utils";
-import { DialogService, ToastService } from "@bitwarden/components";
+import { DialogService, SideNavService, ToastService } from "@bitwarden/components";
 import {
   VaultFilterServiceAbstraction as VaultFilterService,
   VaultFilterList,
@@ -70,6 +70,14 @@ export class VaultFilterComponent implements OnInit, OnDestroy {
   // FIXME(https://bitwarden.atlassian.net/browse/CL-903): Migrate to Signals
   // eslint-disable-next-line @angular-eslint/prefer-output-emitter-ref
   @Output() searchTextChanged = new EventEmitter<string>();
+
+  protected readonly sideNav = inject(SideNavService);
+
+  protected closeDrawer() {
+    if (this.sideNav.isOverlay()) {
+      this.sideNav.open.set(false);
+    }
+  }
 
   isLoaded = false;
 
