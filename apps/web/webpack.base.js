@@ -237,11 +237,15 @@ module.exports.buildConfig = function buildConfig(params) {
       patterns: [
         { from: path.resolve(__dirname, "src/.nojekyll") },
         { from: path.resolve(__dirname, "src/manifest.json") },
-        { from: path.resolve(__dirname, "src/favicon.ico") },
-        { from: path.resolve(__dirname, "src/browserconfig.xml") },
-        { from: path.resolve(__dirname, "src/app-id.json") },
+        // images/kyvault-mark.svg at 16, 32 and 48 pixels, in the flavour's colour.
+        {
+          from: path.resolve(
+            __dirname,
+            KY_BRAND === "krotri" ? "src/favicon-krotri.ico" : "src/favicon.ico",
+          ),
+          to: "favicon.ico",
+        },
         { from: path.resolve(__dirname, "src/images"), to: "images" },
-        { from: path.resolve(__dirname, "src/images/icons"), to: "images" },
         { from: path.resolve(__dirname, "src/videos"), to: "videos" },
         { from: path.resolve(__dirname, "src/locales"), to: "locales" },
         // Krotri copies them byte for byte: Terser would change them and break their SRI (KY_*_SRI).

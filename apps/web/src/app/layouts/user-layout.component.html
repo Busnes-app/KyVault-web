@@ -33,6 +33,7 @@
       </bit-nav-section>
     } @else {
       <bit-nav-item icon="bwi-vault" [text]="'vaults' | i18n" route="vault"></bit-nav-item>
+      <ng-container *ngTemplateOutlet="vaultFilters.template()"></ng-container>
       @if (sendEnabled$ | async) {
         <bit-nav-item icon="bwi-send" [text]="'send' | i18n" route="sends"></bit-nav-item>
       }
