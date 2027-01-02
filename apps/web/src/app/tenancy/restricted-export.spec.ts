@@ -53,24 +53,60 @@ describe("restricted export crypto", () => {
       "Item 77777777-7777-4777-8777-777777777777: 1 field(s)",
       "The item with the ID 66666666-6666-4666-8666-666666666666",
     ]);
-    expect(result.trashed).toBe(1);
+    expect(result.trash).toEqual({ folder: "Trash", items: 1 });
     const doc = JSON.parse(result.json);
     expect(doc.encrypted).toBe(false);
-    expect(doc.folders).toEqual([{ id: folderId, name: "Work" }]);
+    const trashId = doc.folders[1].id;
+    expect(trashId).toMatch(/^[0-9a-f-]{36}$/);
+    expect(doc.folders).toEqual([
+      { id: folderId, name: "Work" },
+      { id: trashId, name: "Trash" },
+    ]);
     expect(
       doc.items.map((i: any) => [i.name, i.notes, i.login.username, i.login.password, i.folderId]),
     ).toEqual([
       ["Bank", "personal note", "alice", "s3cret", folderId],
       ["Mail", undefined, "bob", "hunter2", undefined],
+      ["Trashed", undefined, "dave", undefined, trashId],
       ["", undefined, "carol", undefined, undefined],
     ]);
+    expect(doc.items.map((i: any) => i.deletedDate != null)).toEqual([false, false, true, false]);
     expect(doc.items.every((i: any) => i.organizationId == null && !("key" in i))).toBe(true);
-    expect(result.json).not.toMatch(/Org item|Broken|Trashed|dave/);
+    expect(result.json).not.toMatch(/Org item|Broken/);
+  });
+
+  it("adds no folder without items in the trash, and keeps it apart from one of that name", async () => {
+    const build = async (change: (data: any) => void) => {
+      const data = restrictedExportFixture();
+      const userKey = unlockRestrictedExport(data, password);
+      data.folders[0].name = PureCrypto.symmetric_encrypt_string("trash", userKey);
+      change(data);
+      const client = newSdkClient();
+      try {
+        const { json, trash } = await decryptRestrictedExport(data, userKey, client);
+        return { trash, folders: JSON.parse(json).folders.map((f: any) => f.name) };
+      } finally {
+        client.free();
+      }
+    };
+    expect(await build((data) => data.ciphers.splice(4, 1))).toEqual({
+      trash: null,
+      folders: ["trash"],
+    });
+    expect(await build(() => {})).toEqual({
+      trash: { folder: "Trash (2)", items: 1 },
+      folders: ["trash", "Trash (2)"],
+    });
+    // One that does not open is named, as any other.
+    expect(await build((data) => (data.ciphers[4].key = data.ciphers[3].key))).toEqual({
+      trash: null,
+      folders: ["trash"],
+    });
   });
 });
 
 describe("files of the readable export", () => {
-  it("decrypts the files of exported items only, under stock names", async () => {
+  it("decrypts the files of exported items only, under stock names, and marks the trash", async () => {
     const data = restrictedExportFixture();
     const userKey = unlockRestrictedExport(data, password);
     const body = (text: string) => new Uint8Array(Buffer.from(text));
@@ -81,7 +117,7 @@ describe("files of the readable export", () => {
         { id: "a3", name: "../../etc/x", body: body("three"), legacy: true },
       ]),
       ...addFiles(data, 1, userKey, [{ id: "b1", name: "key.txt", body: body("four") }]),
-      ...addFiles(data, 4, userKey, [{ id: "t1", name: "trash.txt", body: body("no") }]),
+      ...addFiles(data, 4, userKey, [{ id: "t1", name: "trash.txt", body: body("five") }]),
     };
     // An organisation item, and an item that does not decrypt.
     (data.ciphers[2] as any).attachments = [{ id: "o1", fileName: "2.x" }];
@@ -99,6 +135,7 @@ describe("files of the readable export", () => {
         ["a2", "attachments/Bank/Scan (2).pdf", "Bank: Scan.pdf"],
         ["a3", "attachments/Bank/.._.._etc_x", "Bank: ../../etc/x"],
         ["b1", "attachments/Mail/key.txt", "Mail: key.txt"],
+        ["t1", "attachments/Trash - Trashed/trash.txt", "Trashed (in the trash): trash.txt"],
       ]);
       expect(unopened).toContain("Mail: a file whose name does not open");
       expect(files.map((f) => Buffer.from(f.decrypt(stored[f.id])).toString())).toEqual([
@@ -106,6 +143,7 @@ describe("files of the readable export", () => {
         "two",
         "three",
         "four",
+        "five",
       ]);
       const broken = Uint8Array.from(stored.a1);
       broken[broken.length - 1] ^= 1;
@@ -322,12 +360,12 @@ describe("restricted export of an account with V2 keys", () => {
 describe("exportZip", () => {
   const none = { unopened: [] as string[], notDownloaded: [] as string[] };
 
-  it("says what is missing, and where it still is", async () => {
+  it("says what is missing", async () => {
     const missing = { unopened: ["Bank: 1 field(s)"], notDownloaded: ["Bank: a.txt"] };
     const blob = await exportZip("{}", new Map(), missing, new AbortController().signal);
     const text = await (await JSZip.loadAsync(blob)).file("INCOMPLETE.txt")!.async("string");
     expect(text).toMatch(
-      /encrypted export holds them:\n- Bank: 1 field\(s\)\n\nThese attachments could not be downloaded:\n- Bank: a\.txt/,
+      /These did not open:\n- Bank: 1 field\(s\)\n\nThese attachments could not be downloaded:\n- Bank: a\.txt/,
     );
   });
 

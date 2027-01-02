@@ -139,6 +139,8 @@ export class RestrictedExportComponent implements OnInit, OnDestroy {
   /** Known once the export is loaded, from a server that says it. */
   private readonly organizationStatus = computed(() => this.opened()?.data.organizationStatus);
   protected readonly paused = computed(() => this.organizationStatus() === "suspended");
+  /** Without one, only the keyring opens the encrypted export, and it ends with the organisation. */
+  protected readonly hasMasterPassword = computed(() => !!this.opened()?.data.key);
   protected readonly closing = computed(() => this.organizationStatus() === "deletion_scheduled");
   protected readonly busy = signal(false);
   protected readonly error = signal("");
@@ -412,7 +414,7 @@ export class RestrictedExportComponent implements OnInit, OnDestroy {
         path: `attachments/${file.cipherId}/${file.id}`,
       }));
       if (files.length === 0) {
-        // The server's response, unchanged: only your master password can open it.
+        // The server's response, unchanged.
         this.save(new Blob([json], { type: "application/json;charset=utf-8" }), `${name}.json`);
         this.message.set("Encrypted export downloaded.");
         return;
@@ -535,8 +537,7 @@ export class RestrictedExportComponent implements OnInit, OnDestroy {
     ) {
       return;
     }
-    const failure = "Your export could not be decrypted. Download the encrypted export instead.";
-    await this.run(failure, async (signal) => {
+    await this.run("Your export could not be decrypted. Try again.", async (signal) => {
       const bodies = new Map<string, Uint8Array>();
       let client: PasswordManagerClient | undefined;
       try {
@@ -544,7 +545,7 @@ export class RestrictedExportComponent implements OnInit, OnDestroy {
         if (signal.aborted) {
           return;
         }
-        const { json, trashed, files, unopened } = await decryptRestrictedExport(
+        const { json, trash, files, unopened } = await decryptRestrictedExport(
           opened.data,
           opened.userKey,
           client,
@@ -556,7 +557,7 @@ export class RestrictedExportComponent implements OnInit, OnDestroy {
           try {
             bodies.set(file.path, file.decrypt(body));
           } catch {
-            unopened.push(file.label); // Damaged as it is stored: the encrypted export holds it so.
+            unopened.push(file.label); // Damaged as it is stored.
           }
         });
         const notDownloaded = files.filter((f) => !got.has(f.path)).map((f) => f.label);
@@ -571,18 +572,17 @@ export class RestrictedExportComponent implements OnInit, OnDestroy {
           ExportHelper.getFileName(incomplete ? "incomplete" : "", zip === null ? "json" : "zip"),
         );
         this.missing.set([...unopened, ...notDownloaded]);
-        const held = [
-          unopened.length > 0 ? `${unopened.length} part(s) that did not open` : "",
-          trashed > 0 ? `${trashed} item(s) in the trash` : "",
-        ].filter(Boolean);
         this.message.set(
           [
             bodies.size === 0
               ? "Unencrypted export downloaded."
               : `Unencrypted export downloaded, with ${bodies.size} attachment(s).`,
-            held.length === 0
+            trash == null
               ? ""
-              : `Not in the file: ${held.join(" and ")}. The encrypted export still holds them.`,
+              : `${trash.items} item(s) from the trash are in the folder "${trash.folder}".`,
+            unopened.length === 0
+              ? ""
+              : `Not in the file: ${unopened.length} part(s) that did not open.`,
             notDownloaded.length === 0 ? "" : this.notDownloadedText(notDownloaded.length, timeUp),
           ]
             .filter(Boolean)

@@ -4,6 +4,7 @@ import { ComponentFixture, TestBed } from "@angular/core/testing";
 import { NoopAnimationsModule } from "@angular/platform-browser/animations";
 import { provideRouter } from "@angular/router";
 import { mock } from "jest-mock-extended";
+import * as JSZip from "jszip";
 import { of } from "rxjs";
 
 import { LogoutService } from "@bitwarden/auth/common";
@@ -24,7 +25,9 @@ import { VaultKeyringService, wrapContext } from "./keyring/vault-keyring.servic
 import { RestrictedExport, unlockRestrictedExport } from "./restricted-export";
 import { RestrictedExportComponent } from "./restricted-export.component";
 import {
+  addFiles,
   email,
+  fileResponse,
   newSdkClient,
   password,
   restrictedExportFixture,
@@ -43,6 +46,9 @@ describe("RestrictedExportComponent in the hosted build", () => {
   const originalCrypto = globalThis.crypto;
   let fixture: ComponentFixture<RestrictedExportComponent>;
   let kek: CryptoKey;
+  const downloads = mock<FileDownloadService>();
+  const dialogs = mock<DialogService>();
+  const tokens = mock<TokenService>();
 
   beforeAll(() => {
     Object.defineProperty(globalThis, "crypto", { value: webcrypto, configurable: true });
@@ -52,13 +58,14 @@ describe("RestrictedExportComponent in the hosted build", () => {
   });
 
   /** Opens the page on `data`, and unlocks it with the keyring or the master password. */
-  async function unlock(way: string, data: RestrictedExport) {
+  async function unlock(way: string, data: RestrictedExport, hasMasterPassword = true) {
     const subkey = crypto.getRandomValues(new Uint8Array(32));
     kek = await crypto.subtle.importKey("raw", subkey, "HKDF", false, ["deriveKey"]);
     const userKey = unlockRestrictedExport(data, password);
     const envelope = await sealEnvelope(kek, wrapContext(binding, 1), userKey);
     data.keyringUserKey = Buffer.from(envelope).toString("base64");
     data.keyringKeyVersion = 1;
+    data.key = hasMasterPassword ? data.key : "";
     keyring.pending.mockReturnValue(way === "keyring");
     keyring.openHandoff.mockResolvedValue({ kek, binding });
     const timeouts = mock<VaultTimeoutSettingsService>();
@@ -72,14 +79,15 @@ describe("RestrictedExportComponent in the hosted build", () => {
         {
           provide: ApiService,
           useValue: {
-            send: async (_: string, path: string) => (path === "/tenancy/export" ? data : null),
+            send: async (_: string, path: string) =>
+              path === "/tenancy/export" ? data : { url: "https://bucket.test/file" },
           },
         },
         { provide: VaultKeyringService, useValue: keyring },
         { provide: AccountService, useValue: { activeAccount$: of({ id: userId, email }) } },
-        { provide: TokenService, useValue: mock<TokenService>() },
-        { provide: FileDownloadService, useValue: mock<FileDownloadService>() },
-        { provide: DialogService, useValue: mock<DialogService>() },
+        { provide: TokenService, useValue: tokens },
+        { provide: FileDownloadService, useValue: downloads },
+        { provide: DialogService, useValue: dialogs },
         { provide: LogoutService, useValue: mock<LogoutService>() },
         {
           provide: SdkClientFactory,
@@ -109,6 +117,61 @@ describe("RestrictedExportComponent in the hosted build", () => {
     const component = await unlock(way, restrictedExportFixture(v2Account()));
     expect(component["error"]()).toBe("");
     expect(component["unlocked"]()).toBe(true);
+  });
+
+  it("gives somebody without a master password the readable export first, with the trash", async () => {
+    const account = v2Account();
+    const data = restrictedExportFixture(account);
+    const stored = addFiles(data, 4, account.userKey, [
+      { id: "t1", name: "old.txt", body: new Uint8Array(Buffer.from("old file")) },
+    ]);
+    global.fetch = jest.fn(async () => fileResponse(stored.t1)) as any;
+    dialogs.openSimpleDialog.mockResolvedValue(true);
+    const claims = JSON.stringify({ export_only: true, nbf: 1000, exp: 1900 });
+    tokens.getAccessToken.mockResolvedValue(`e30.${Buffer.from(claims).toString("base64url")}.sig`);
+    const component = await unlock("keyring", data, false);
+    fixture.detectChanges();
+    // Starting, the page opens the export itself once more; `whenStable` does not see WebCrypto.
+    while (component["busy"]()) {
+      await new Promise((resolve) => setTimeout(resolve, 5));
+    }
+    fixture.detectChanges();
+
+    const page = fixture.nativeElement as HTMLElement;
+    const text = page.textContent!.replace(/\s+/g, " ");
+    const buttons = [...page.querySelectorAll("button")];
+    expect(buttons.map((b) => b.textContent!.trim())).toEqual([
+      "Download unencrypted export",
+      "Download encrypted export",
+      "Sign out",
+    ]);
+    // One primary button: the first.
+    expect(buttons.map((b) => b.classList.contains("tw-bg-bg-brand"))).toEqual([
+      true,
+      false,
+      false,
+    ]);
+    expect(text).toContain("This file can't be opened once your organisation is deleted.");
+    expect(text).toContain("Items in the trash are included, in a folder of their own");
+    expect(text).not.toMatch(/backup|master password/i);
+
+    const saved = new Promise<Blob>((resolve) =>
+      downloads.download.mockImplementation((file) => resolve(file.blobData as Blob)),
+    );
+    buttons[0].click();
+    const reader = new FileReader();
+    const read = new Promise((resolve) => (reader.onload = resolve));
+    reader.readAsArrayBuffer(await saved);
+    await read;
+    const zip = await JSZip.loadAsync(reader.result as ArrayBuffer);
+    const doc = JSON.parse(await zip.file("data.json")!.async("string"));
+    const trash = doc.folders.find((f: { name: string }) => f.name === "Trash");
+    expect(
+      doc.items
+        .filter((i: { folderId?: string }) => i.folderId === trash.id)
+        .map((i: { name: string }) => i.name),
+    ).toEqual(["Trashed"]);
+    expect(await zip.file("attachments/Trash - Trashed/old.txt")!.async("string")).toBe("old file");
   });
 
   it.each(

@@ -60,43 +60,48 @@
       </div>
     </form>
   } @else {
-    <h3 bitTypography="h4">Encrypted export</h3>
+    <h3 bitTypography="h4">Unencrypted export</h3>
     <p bitTypography="body1">
-      Your items exactly as the server holds them, including those in the trash and their
-      attachments, still encrypted with your account key. Keep this copy as your backup.
+      A standard JSON vault export that another password manager can import. Take this one to keep
+      your data. If you have attachments, you get a zip file: unpack it, import
+      <code>data.json</code>, and find your files in the <code>attachments</code> folder, sorted by
+      item. Items in the trash are included, in a folder of their own: an import makes them normal
+      items again. Your browser decrypts everything; nothing is sent to the server.
+    </p>
+    <p bitTypography="body1" class="tw-text-danger">
+      This file is not encrypted: anyone who gets it can read everything in it. Keep it somewhere
+      safe, don't send it by email, and delete it once your data is in another password manager.
     </p>
     <button
       bitButton
       type="button"
       buttonType="primary"
-      (click)="downloadEncrypted()"
+      (click)="downloadDecrypted()"
       [disabled]="busy()"
     >
-      Download encrypted export
+      Download unencrypted export
     </button>
 
-    <h3 bitTypography="h4" class="tw-mt-6">Unencrypted export</h3>
+    <h3 bitTypography="h4" class="tw-mt-6">Encrypted export</h3>
     <p bitTypography="body1">
-      A standard JSON vault export that another password manager can import. If you have
-      attachments, you get a zip file: unpack it, import <code>data.json</code>, and find your files
-      in the <code>attachments</code> folder, sorted by item. Your browser decrypts everything;
-      nothing is sent to the server. Items in the trash are not in the readable file; the encrypted
-      export holds them.
-    </p>
-    <p bitTypography="body1" class="tw-text-danger">
-      This export contains your vault data in an unencrypted format. You should not store or send
-      the exported file over insecure channels (such as email). Delete it immediately after you are
-      done using it.
+      Your items exactly as the server holds them, still encrypted with your account key.
+      @if (hasMasterPassword()) {
+        Once your organisation is deleted, it takes your master password to open this file, and no
+        app can import it.
+      } @else {
+        This file can't be opened once your organisation is deleted.
+      }
+      Don't keep it as your only copy.
     </p>
     <div class="tw-flex tw-flex-wrap tw-gap-3">
       <button
         bitButton
         type="button"
         buttonType="secondary"
-        (click)="downloadDecrypted()"
+        (click)="downloadEncrypted()"
         [disabled]="busy()"
       >
-        Download unencrypted export
+        Download encrypted export
       </button>
       <button bitButton type="button" buttonType="secondary" (click)="signOut()">Sign out</button>
     </div>

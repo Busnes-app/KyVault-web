@@ -90,7 +90,7 @@ export function exportAttachments(data: RestrictedExport): StoredFile[] {
 
 /** What an export file lacks, by name. */
 export type Missing = {
-  /** Did not open here; the encrypted export holds it. */
+  /** Did not open here. */
   unopened: string[];
   /** Attachments that could not be downloaded, so this visit saved them nowhere. */
   notDownloaded: string[];
@@ -135,7 +135,7 @@ export async function exportZip(
       [
         "This export is not complete.",
         "",
-        ...part("These did not open. The encrypted export holds them:", unopened),
+        ...part("These did not open:", unopened),
         ...part("These attachments could not be downloaded:", notDownloaded),
       ].join("\n"),
     );
@@ -349,15 +349,20 @@ function lostValues(
  * Builds the stock unencrypted individual JSON export (as IndividualVaultExportService) from the
  * restricted export, with a throwaway SDK client that holds only this user key and has no token.
  * Nothing is stored or sent. Whatever does not decrypt is left out and named in `unopened`; nothing
- * of it ends the rest. Items in the trash are left out and counted (the stock JSON format has no
- * trash). The encrypted export holds all of these.
+ * of it ends the rest. The stock JSON format has no trash and an export-only session can't restore,
+ * so items in the trash go into a folder of their own, `trash`.
  * `files` are the attachments of the items in the JSON; they decrypt while `client` lives.
  */
 export async function decryptRestrictedExport(
   data: RestrictedExport,
   userKey: Uint8Array,
   client: PasswordManagerClient,
-): Promise<{ json: string; trashed: number; files: ReadableFile[]; unopened: string[] }> {
+): Promise<{
+  json: string;
+  trash: { folder: string; items: number } | null;
+  files: ReadableFile[];
+  unopened: string[];
+}> {
   await initializeClient(data, userKey, client);
 
   const doc = { encrypted: false, folders: [] as FolderWithIdExport[], items: [] as unknown[] };
@@ -391,9 +396,13 @@ export async function decryptRestrictedExport(
   )
     // The server sends no organisation items; none may ever be exported here.
     .filter((raw) => raw.organizationId == null);
-  const kept = personal.filter((raw) => raw.deletedDate == null);
+  const trashed = new Set(personal.filter((raw) => raw.deletedDate != null).map((raw) => raw.id));
+  const trashFolder = new FolderView();
+  trashFolder.id = Utils.newGuid();
+  trashFolder.name = zipName("Trash", new Set(doc.folders.map((f) => folded(f.name))));
+  let trashItems = 0;
   const sources = new Map<string, SdkCipher>();
-  for (const raw of kept) {
+  for (const raw of personal) {
     try {
       sources.set(raw.id, new Cipher(new CipherData(new CipherResponse(raw))).toSdkCipher());
     } catch {
@@ -425,10 +434,15 @@ export async function decryptRestrictedExport(
     // As the stock export: `null`, not an empty list.
     item.collectionIds = null as unknown as string[];
     delete item.key;
+    const inTrash = trashed.has(id);
+    if (inTrash) {
+      item.folderId = trashFolder.id;
+      trashItems++;
+    }
     doc.items.push(item);
     exported.add(id);
 
-    const name = plain(view.name) || `Item ${id}`;
+    const name = (plain(view.name) || `Item ${id}`) + (inTrash ? " (in the trash)" : "");
     const lost = lostValues(source, sdkView, opensWith(source.key, userKey));
     if (lost > 0) {
       unopened.push(`${name}: ${lost} field(s)`);
@@ -438,7 +452,7 @@ export async function decryptRestrictedExport(
     if (attachments.length === 0) {
       continue;
     }
-    const folder = zipName(view.name || "Item", itemNames);
+    const folder = zipName((inTrash ? "Trash - " : "") + (view.name || "Item"), itemNames);
     const fileNames = new Set<string>();
     for (const attachment of attachments) {
       if (attachment.hasDecryptionError || !attachment.fileName) {
@@ -459,14 +473,19 @@ export async function decryptRestrictedExport(
       });
     }
   }
-  for (const { id } of kept) {
+  for (const { id } of personal) {
     if (!exported.has(id)) {
       unopened.push(`The item with the ID ${id}`);
     }
   }
+  if (trashItems > 0) {
+    const folder = new FolderWithIdExport();
+    folder.build(trashFolder);
+    doc.folders.push(folder);
+  }
   return {
     json: JSON.stringify(doc, null, "  "),
-    trashed: personal.length - kept.length,
+    trash: trashItems > 0 ? { folder: trashFolder.name, items: trashItems } : null,
     files,
     unopened,
   };

@@ -111,10 +111,11 @@ export function restrictedExportFixture(account?: V2Account): RestrictedExport {
         name: enc("Broken", itemKey),
         login: {},
       }),
-      // In the trash: counted and left out of the stock JSON, which has no trash.
+      // In the trash: goes into a folder of its own in the stock JSON, which has no trash.
       cipher("88888888-8888-4888-8888-888888888888", {
         deletedDate: "2026-11-03T00:00:00.000000Z",
         name: enc("Trashed"),
+        folderId,
         login: { username: enc("dave") },
       }),
       // A field under another key: the SDK blanks the field, as in the stock export.
