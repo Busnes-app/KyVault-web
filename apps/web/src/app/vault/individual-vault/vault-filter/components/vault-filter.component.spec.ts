@@ -20,7 +20,7 @@ import {
   RestrictedCipherType,
   RestrictedItemTypesService,
 } from "@bitwarden/common/vault/services/restricted-item-types.service";
-import { DialogService, ToastService } from "@bitwarden/components";
+import { DialogService, SideNavService, ToastService } from "@bitwarden/components";
 import { CipherListView, CipherListViewType } from "@bitwarden/sdk-internal";
 import {
   VaultFilterServiceAbstraction as VaultFilterService,
@@ -105,6 +105,7 @@ describe("VaultFilterComponent", () => {
       declarations: [VaultFilterComponent],
       schemas: [NO_ERRORS_SCHEMA],
       providers: [
+        { provide: SideNavService, useValue: mock<SideNavService>() },
         { provide: VaultFilterService, useValue: vaultFilterService },
         { provide: PolicyService, useValue: policyService },
         { provide: I18nService, useValue: i18nService },

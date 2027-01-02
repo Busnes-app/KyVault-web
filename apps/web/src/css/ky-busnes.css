@@ -374,6 +374,50 @@ textarea {
   color: var(--ink-strong) !important;
 }
 
+/* Individual vault only. The admin console uses the same filter sections. */
+#bit-side-nav app-vault-filter {
+  .filter {
+    padding-bottom: 0;
+  }
+
+  .filter-heading,
+  .filter-buttons {
+    min-height: 1.75rem;
+    padding-inline: 0.5rem;
+    border-radius: var(--ky-control-radius);
+    color: var(--ink);
+  }
+
+  .filter-heading *,
+  .filter-buttons .filter-button {
+    font-size: var(--ky-type-nav);
+  }
+
+  .filter-heading h3 {
+    font-weight: 600;
+  }
+
+  .filter-button {
+    flex: 1;
+    text-align: start;
+    line-height: 1.75rem;
+  }
+
+  .filter-heading:hover,
+  .filter-buttons:hover {
+    background: var(--panel-hover);
+  }
+
+  .filter-option.active > .filter-buttons {
+    background: var(--accent-soft);
+  }
+
+  hr {
+    margin: 0.375rem 0;
+    border-color: var(--line);
+  }
+}
+
 /* Keep main application canvas on Busnes --bg, cards/tables on --panel */
 bit-layout > main {
   background-color: var(--bg);

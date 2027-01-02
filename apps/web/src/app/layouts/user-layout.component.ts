@@ -33,6 +33,7 @@ import { PamUserNavSlotComponent } from "../pam/user-nav-slot/pam-user-nav-slot.
 import { kitAvailable$ } from "../tenancy/kit-available";
 import { TenancyService, tenancyAllows } from "../tenancy/tenancy.service";
 
+import { VaultFilterSlot } from "./vault-filter-slot";
 import { WebLayoutModule } from "./web-layout.module";
 
 // FIXME(https://bitwarden.atlassian.net/browse/CL-764): Migrate to OnPush
@@ -40,6 +41,7 @@ import { WebLayoutModule } from "./web-layout.module";
 @Component({
   selector: "app-user-layout",
   templateUrl: "user-layout.component.html",
+  providers: [VaultFilterSlot],
   imports: [
     CommonModule,
     RouterModule,
@@ -54,6 +56,7 @@ import { WebLayoutModule } from "./web-layout.module";
   ],
 })
 export class UserLayoutComponent implements OnInit {
+  protected readonly vaultFilters = inject(VaultFilterSlot);
   protected readonly logo = PasswordManagerLogo;
   protected readonly showEmergencyAccess: Signal<boolean>;
   protected readonly sendEnabled$: Observable<boolean> = combineLatest([

@@ -2,11 +2,13 @@ import {
   afterNextRender,
   ChangeDetectorRef,
   Component,
+  effect,
   inject,
   Injector,
   NgZone,
   OnDestroy,
   OnInit,
+  TemplateRef,
   viewChild,
 } from "@angular/core";
 import { ActivatedRoute, NavigationExtras, Params, Router } from "@angular/router";
@@ -85,7 +87,7 @@ import {
   CipherViewLikeUtils,
 } from "@bitwarden/common/vault/utils/cipher-view-like-utils";
 import { filterOutNullish } from "@bitwarden/common/vault/utils/observable-utilities";
-import { DialogRef, DialogService, ToastService } from "@bitwarden/components";
+import { DialogRef, DialogService, SideNavService, ToastService } from "@bitwarden/components";
 import { CipherListView } from "@bitwarden/sdk-internal";
 import {
   AddEditFolderDialogComponent,
@@ -132,6 +134,7 @@ import {
   CollectionDialogTabType,
   openCollectionDialog,
 } from "../../admin-console/organizations/shared/components/collection-dialog";
+import { VaultFilterSlot } from "../../layouts/vault-filter-slot";
 import { SharedModule } from "../../shared/shared.module";
 import { AssignCollectionsWebComponent } from "../components/assign-collections";
 import { AssignCollectionsWebDialogAdapter } from "../components/assign-collections/assign-collections-web-dialog.adapter";
@@ -204,7 +207,9 @@ export class VaultComponent<C extends CipherViewLike> implements OnInit, OnDestr
   protected performingInitialLoad = true;
   protected refreshing = false;
   protected processingEvent = false;
-  protected mobileFiltersOpen = false;
+  protected readonly sideNav = inject(SideNavService);
+  private readonly filterTemplate = viewChild.required<TemplateRef<void>>("filterTemplate");
+  private readonly filterSlot = inject(VaultFilterSlot);
   protected filter: RoutedVaultFilterModel = {};
   protected canAccessPremium: boolean = false;
   protected allCollections: CollectionView[] = [];
@@ -346,7 +351,12 @@ export class VaultComponent<C extends CipherViewLike> implements OnInit, OnDestr
     private premiumUpgradePromptService: PremiumUpgradePromptService,
     private webVaultPromptService: WebVaultPromptService,
     private vaultBatchBarService: VaultBatchBarService<C>,
-  ) {}
+  ) {
+    effect((onCleanup) => {
+      this.filterSlot.template.set(this.filterTemplate());
+      onCleanup(() => this.filterSlot.template.set(null));
+    });
+  }
 
   async ngOnInit() {
     this.trashCleanupWarning = this.i18nService.t(
