@@ -65,8 +65,8 @@
       A standard JSON vault export that another password manager can import. Take this one to keep
       your data. If you have attachments, you get a zip file: unpack it, import
       <code>data.json</code>, and find your files in the <code>attachments</code> folder, sorted by
-      item. Items in the trash are included, in a folder named "Trash". Your browser decrypts
-      everything; nothing is sent to the server.
+      item. Items in the trash are included, in a folder of their own: an import makes them normal
+      items again. Your browser decrypts everything; nothing is sent to the server.
     </p>
     <p bitTypography="body1" class="tw-text-danger">
       This file is not encrypted: anyone who gets it can read everything in it. Keep it somewhere
@@ -86,7 +86,8 @@
     <p bitTypography="body1">
       Your items exactly as the server holds them, still encrypted with your account key.
       @if (hasMasterPassword()) {
-        Only your master password opens this file, and no app can import it.
+        Once your organisation is deleted, it takes your master password to open this file, and no
+        app can import it.
       } @else {
         This file can't be opened once your organisation is deleted.
       }

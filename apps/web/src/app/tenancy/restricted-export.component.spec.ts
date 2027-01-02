@@ -145,8 +145,10 @@ describe("RestrictedExportComponent", () => {
       "Download encrypted export",
       "Sign out",
     ]);
-    expect(page().textContent).toContain("Only your master password opens this file");
-    expect(page().textContent).not.toMatch(/backup|can't be opened once/);
+    expect(page().textContent!.replace(/\s+/g, " ")).toContain(
+      "it takes your master password to open this file",
+    );
+    expect(page().textContent).not.toMatch(/backup|can't be opened/);
   });
 
   it("downloads the encrypted export exactly as the server returned it", async () => {

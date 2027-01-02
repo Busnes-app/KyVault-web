@@ -152,7 +152,7 @@ describe("RestrictedExportComponent in the hosted build", () => {
       false,
     ]);
     expect(text).toContain("This file can't be opened once your organisation is deleted.");
-    expect(text).toContain('Items in the trash are included, in a folder named "Trash".');
+    expect(text).toContain("Items in the trash are included, in a folder of their own");
     expect(text).not.toMatch(/backup|master password/i);
 
     const saved = new Promise<Blob>((resolve) =>
