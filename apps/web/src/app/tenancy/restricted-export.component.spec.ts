@@ -137,6 +137,18 @@ describe("RestrictedExportComponent", () => {
     expect(downloads.download).not.toHaveBeenCalled();
   });
 
+  it("offers the readable export first, also to somebody with a master password", async () => {
+    await enterPassword(password);
+    const buttons = [...page().querySelectorAll("button")].map((b) => b.textContent!.trim());
+    expect(buttons).toEqual([
+      "Download unencrypted export",
+      "Download encrypted export",
+      "Sign out",
+    ]);
+    expect(page().textContent).toContain("Only your master password opens this file");
+    expect(page().textContent).not.toMatch(/backup|can't be opened once/);
+  });
+
   it("downloads the encrypted export exactly as the server returned it", async () => {
     await enterPassword(password);
     await component["downloadEncrypted"]();
@@ -295,7 +307,7 @@ describe("RestrictedExportComponent", () => {
       expect(downloads.download.mock.calls[0][0].fileName).toContain("incomplete");
       expect(component["missing"]()).toEqual(["Bank: f1.txt"]);
       expect(page().textContent).toContain("Bank: f1.txt");
-      expect(component["message"]()).toContain("The encrypted export still holds them");
+      expect(component["message"]()).toContain("1 part(s) that did not open");
       expect(component["message"]()).not.toContain("could not be downloaded");
     });
 
@@ -320,7 +332,7 @@ describe("RestrictedExportComponent", () => {
       );
       expect(component["missing"]()).toEqual(["Bank: f4.txt", "Bank: f5.txt"]);
       expect(component["message"]()).toContain("your sign-in ended first");
-      expect(component["message"]()).not.toContain("still holds them");
+      expect(component["message"]()).not.toContain("did not open");
       expect(logout.logout).not.toHaveBeenCalled();
     });
 
@@ -532,7 +544,7 @@ describe("RestrictedExportComponent", () => {
     expect(downloads.download.mock.calls[0][0].fileName).toMatch(/_incomplete_export_\d+\.json$/);
     expect(component["missing"]()).toHaveLength(2);
     expect(component["message"]()).toBe(
-      "Unencrypted export downloaded. Not in the file: 2 part(s) that did not open and 1 item(s) in the trash. The encrypted export still holds them.",
+      'Unencrypted export downloaded. 1 item(s) from the trash are in the folder "Trash". Not in the file: 2 part(s) that did not open.',
     );
     // The SDK client never gets a token, and nothing goes back to the server.
     const tokenProvider = sdkClients.createSdkClient.mock.calls[0][0];
