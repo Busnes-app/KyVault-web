@@ -1,4 +1,11 @@
-import { ChangeDetectionStrategy, Component, ElementRef, input, viewChild } from "@angular/core";
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  ElementRef,
+  input,
+  viewChild,
+} from "@angular/core";
 
 import { KY_BRAND } from "@bitwarden/common/platform/theming/ky-brand";
 
@@ -7,6 +14,15 @@ const REPOSITORY = "https://github.com/Busnes-app/KyVault-web";
 /** The source this build was made from: its own commit (KY_SOURCE_COMMIT), or the repository. */
 export function kySourceUrl(commit: string | undefined): string {
   return commit ? `${REPOSITORY}/tree/${commit}` : REPOSITORY;
+}
+
+/** The server's source as the server names it (`/api/config`), or null unless it is an https address. */
+export function kyServerSourceUrl(url: string | null | undefined): string | null {
+  if (!url || !URL.canParse(url)) {
+    return null;
+  }
+  const parsed = new URL(url);
+  return parsed.protocol === "https:" ? parsed.href : null;
 }
 
 const KYVAULT_LICENSE_NOTICE = `${KY_BRAND.name} — Password Manager Web Client
@@ -69,13 +85,24 @@ Typography & Third-Party Notices
           </h2>
           <p class="ky-about-meta">{{ brand.operatorLine }} Open-source licenses &amp; notices.</p>
           <p class="ky-about-meta">
+            Source code:
             <a
               class="ky-about-source tw-text-main tw-underline"
               [href]="sourceUrl"
               target="_blank"
               rel="noopener noreferrer"
-              >Source code</a
+              >web vault</a
             >
+            @if (serverSource(); as url) {
+              ·
+              <a
+                class="ky-about-server-source tw-text-main tw-underline"
+                [href]="url"
+                target="_blank"
+                rel="noopener noreferrer"
+                >server</a
+              >
+            }
           </p>
         </div>
         <button type="button" class="ky-about-close" (click)="close()">Close</button>
@@ -87,12 +114,15 @@ Typography & Third-Party Notices
 export class KyAboutTriggerComponent {
   readonly label = input<string>("License");
   readonly version = input<string | undefined>(undefined);
+  /** Where the connected server says its source is; shown only when it is an https address. */
+  readonly serverSourceUrl = input<string | null | undefined>(undefined);
   readonly asMenuItem = input<boolean>(false);
   readonly hiddenTrigger = input<boolean>(false);
 
   protected readonly licenseText = KYVAULT_LICENSE_NOTICE;
   protected readonly brand = KY_BRAND;
   protected readonly sourceUrl = kySourceUrl(process.env.KY_SOURCE_COMMIT);
+  protected readonly serverSource = computed(() => kyServerSourceUrl(this.serverSourceUrl()));
   private readonly dialogEl = viewChild<ElementRef<HTMLDialogElement>>("dialogEl");
 
   open(): void {

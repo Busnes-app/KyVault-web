@@ -1,6 +1,6 @@
 # KyVault-web
 
-**Busnes-app's GPL-3.0 fork of the [Bitwarden web vault](https://github.com/bitwarden/clients)** (`apps/web` and shared `libs/`) — the self-hosted web client paired with [KyVault-backend](https://github.com/Busnes-app/KyVault-backend) in the [Busnes.app](https://busnes.app) Ky suite.
+**Busnes-app's GPL-3.0 fork of the [Bitwarden web vault](https://github.com/bitwarden/clients)** (`apps/web` and shared `libs/`) — the self-hosted web client paired with [KyVault-server](https://github.com/Busnes-app/KyVault-server) in the [Busnes.app](https://busnes.app) Ky suite.
 
 > [!IMPORTANT]
 > **Report bugs and issues for this fork in [Busnes-app/KyVault-web](https://github.com/Busnes-app/KyVault-web/issues).** Do not report KyVault-web issues to official Bitwarden support channels. For private vulnerability reporting, see the repository's GitHub **Security** tab (and upstream policy context in [SECURITY.md](SECURITY.md)).
@@ -41,7 +41,7 @@ For large builds or test runs, set `NODE_OPTIONS=--max-old-space-size=6144`.
 
 ## Related Busnes.app repositories
 
-- [Busnes-app/KyVault-backend](https://github.com/Busnes-app/KyVault-backend) — AGPL-3.0 Vaultwarden fork providing the Bitwarden-compatible API server for KyVault
+- [Busnes-app/KyVault-server](https://github.com/Busnes-app/KyVault-server) — AGPL-3.0 Vaultwarden fork providing the Bitwarden-compatible API server for KyVault
 
 ## Upstream attribution and license
 
